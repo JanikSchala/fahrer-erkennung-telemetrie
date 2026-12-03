@@ -37,11 +37,13 @@ def _per_driver(df: pd.DataFrame) -> pd.DataFrame:
 
 def eligible_drivers(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER,
                      min_seasons: int = MIN_SEASONS) -> list[str]:
+    """Fahrer mit mindestens min_laps Runden aus mindestens min_seasons Saisons (sortiert)."""
     p = _per_driver(df)
     return sorted(p.loc[(p["laps"] >= min_laps) & (p["seasons"] >= min_seasons), "driver"])
 
 
 def feature_matrix(df: pd.DataFrame) -> np.ndarray:
+    """Die 305 Merkmalsspalten als float-Matrix (Runden x 305)."""
     return df[feature_columns()].to_numpy(dtype=float)
 
 
@@ -54,6 +56,7 @@ def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
 
 
 def dataset_report(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER) -> dict[str, pd.DataFrame]:
+    """Tabellen laps_per_year, laps_per_team, laps_per_driver und drivers_below_min."""
     per_year = (df.groupby("year")
                   .agg(laps=("race_id", "size"), races=("race_id", "nunique"), drivers=("driver", "nunique"))
                   .reset_index())
