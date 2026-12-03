@@ -13,8 +13,10 @@ CHANNELS = ("speed", "throttle", "brake", "gear")
 SCALARS = ("thr_mean", "thr_full", "brk_mean", "gear_changes", "thr_mod")
 # Sektorzeiten und Speed-Traps: Tempo (vor allem Auto), nur für das Kontrollmodell, nie für das Fahrermodell.
 TIMING_COLUMNS = ("sector1_s", "sector2_s", "sector3_s", "trap_i1", "trap_i2", "trap_fl", "trap_st")
+# DRS-Anteil der Runde: hängt am Abstand zum Vordermann (Rennsituation), nur Kontrollmodell.
+CONTROL_COLUMNS = TIMING_COLUMNS + ("drs_open",)
 META_COLUMNS = ("race_id", "year", "round", "event", "driver", "team",
-                "lap_number", "lap_time_s", "compound", "tyre_life", "stint") + TIMING_COLUMNS
+                "lap_number", "lap_time_s", "compound", "tyre_life", "stint") + CONTROL_COLUMNS
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "data"

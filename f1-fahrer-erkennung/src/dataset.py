@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (CHANNELS, FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS, TIMING_COLUMNS,
+from src.config import (CHANNELS, CONTROL_COLUMNS, FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS,
                         feature_columns, normalize_team)
 
 
@@ -73,9 +73,9 @@ def feature_matrix(df: pd.DataFrame) -> np.ndarray:
 
 
 def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
-    """Kontrollmerkmale: Reifenmischung (One-Hot), Reifenalter, Rundennummer, Sektorzeiten, Speed-Traps.
+    """Kontrollmerkmale: Reifenmischung (One-Hot), Reifenalter, Rundennummer, Sektorzeiten, Speed-Traps, DRS-Anteil.
 
-    Sektorzeiten und Speed-Traps werden relativ zum Rennmittel genommen (sonst lernt das Kontrollmodell
+    Sektorzeiten, Speed-Traps und DRS-Anteil werden relativ zum Rennmittel genommen (sonst lernt das Kontrollmodell
     die Strecke); fehlende Werte werden mit 0 gefüllt, also mit dem Rennmittel.
     """
     # FastF1 liefert fehlende Mischungen teils als Text "None" statt als NaN.
@@ -83,7 +83,7 @@ def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
     compound = pd.get_dummies(comp, prefix="cmp", dtype=float)
     num = df[["tyre_life", "lap_number"]].astype(float)
     num = num.fillna(num.median())
-    timing = df[list(TIMING_COLUMNS)].astype(float)
+    timing = df[list(CONTROL_COLUMNS)].astype(float)
     timing = (timing - timing.groupby(df["race_id"]).transform("mean")).fillna(0.0)
     return np.hstack([compound.to_numpy(), num.to_numpy(), timing.to_numpy()])
 
@@ -113,18 +113,16 @@ def drop_broken_laps(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def normalize_throttle(df: pd.DataFrame, plateau_quantile: float = 0.9) -> pd.DataFrame:
-    """Gas je Fahrer und Rennen auf sein Vollgas-Niveau normieren (Sensorkalibrierung 98/99/100 %).
+    """Gas jeder Runde auf ihr eigenes Vollgas-Niveau normieren (Sensorkalibrierung 98/99/100 %).
 
-    Das Vollgas-Niveau ist der Median (über die Runden) des 90-%-Quantils der Gaswerte einer Runde.
-    Danach werden thr_mean, thr_full und thr_mod aus dem normierten Raster neu berechnet,
-    genau wie in der Extraktion.
+    Das Vollgas-Niveau ist das 90-%-Quantil der Gaswerte der Runde. Es wird pro Runde bestimmt,
+    damit der Fahrername (das Label) nicht in die Aufbereitung einfließt. Danach werden thr_mean,
+    thr_full und thr_mod aus dem normierten Raster neu berechnet, genau wie in der Extraktion.
     """
     out = df.copy()
     cols = _channel("throttle", grid_of(df))
     thr = out[cols].to_numpy(dtype=float)
-    lap_level = np.quantile(thr, plateau_quantile, axis=1)
-    level = pd.Series(lap_level, index=out.index).groupby([out["race_id"], out["driver"]]).transform("median")
-    level = level.to_numpy()
+    level = np.quantile(thr, plateau_quantile, axis=1)
     level = np.where(level > 50, level, 100.0)            # ohne Vollgas-Anteil nicht skalieren
     thr = np.clip(thr * (100.0 / level)[:, None], 0.0, 100.0)
     out[cols] = thr
@@ -134,6 +132,23 @@ def normalize_throttle(df: pd.DataFrame, plateau_quantile: float = 0.9) -> pd.Da
     return pd.concat([out, pd.Series(level, index=out.index, name="throttle_level")], axis=1)
 
 
+def drop_misaligned_laps(df: pd.DataFrame, min_corr: float = 0.9) -> pd.DataFrame:
+    """Runden entfernen, die nicht zum Rest des Rennens passen: Runde 1 (stehender Start) und Runden,
+    deren Geschwindigkeitsprofil mit dem Rennmittel schwächer als min_corr korreliert.
+
+    Nutzt nur das Rennen, nicht den Fahrer. Die Korrelation steht danach in der Spalte align_corr.
+    """
+    sp = df[_channel("speed", grid_of(df))].to_numpy(dtype=float)
+    mean = pd.DataFrame(sp, index=df.index).groupby(df["race_id"]).transform("mean").to_numpy()
+    a = sp - sp.mean(axis=1, keepdims=True)
+    b = mean - mean.mean(axis=1, keepdims=True)
+    corr = (a * b).sum(axis=1) / np.sqrt((a * a).sum(axis=1) * (b * b).sum(axis=1))
+    out = pd.concat([df, pd.Series(corr, index=df.index, name="align_corr")], axis=1)
+    keep = (out["lap_number"] > 1) & (out["align_corr"] >= min_corr)
+    return out[keep].reset_index(drop=True)
+
+
 def prepare(df: pd.DataFrame) -> pd.DataFrame:
-    """Gesamte Aufbereitung: Sensorausfälle entfernen, Gas normieren, Streckeneffekt abziehen."""
-    return subtract_race_mean(normalize_throttle(drop_broken_laps(df)))
+    """Gesamte Aufbereitung: Sensorausfälle und schlecht ausgerichtete Runden entfernen,
+    Gas je Runde normieren, Streckeneffekt abziehen."""
+    return subtract_race_mean(normalize_throttle(drop_misaligned_laps(drop_broken_laps(df))))

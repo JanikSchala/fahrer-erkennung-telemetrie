@@ -82,7 +82,7 @@ def test_nuisance_matrix_treats_string_none_as_unknown():
     df.loc[0, "compound"] = None
     df.loc[1, "compound"] = "None"              # so steht es in den echten Parquet-Dateien
     m = nuisance_matrix(df)
-    assert m.shape[1] == 2 + 2 + 7              # SOFT, UNKNOWN + Reifenalter, Rundennummer + 7 Zeiten/Speed-Traps
+    assert m.shape[1] == 2 + 2 + 8              # SOFT, UNKNOWN + Reifenalter, Rundennummer + 7 Zeiten/Speed-Traps + DRS
     assert m[0, 1] == 1.0 and m[1, 1] == 1.0
 
 
@@ -91,7 +91,7 @@ def test_nuisance_timing_is_relative_to_race_and_filled():
     df.loc[df["race_id"] == df["race_id"].iloc[0], "sector1_s"] += 100.0   # langsame Strecke
     df.loc[5, "trap_st"] = np.nan
     m = nuisance_matrix(df)
-    s1 = m[:, -7]
+    s1 = m[:, -8]
     per_race = pd.Series(s1).groupby(df["race_id"].to_numpy()).mean()
     assert np.allclose(per_race, 0.0, atol=1e-9)                          # Streckeneffekt raus
     assert not np.isnan(m).any()
@@ -116,3 +116,44 @@ def test_dataset_functions_follow_grid_of_frame():
     assert feature_matrix(small).shape[1] == 405
     p = prepare(small)
     assert p.groupby("race_id")[feature_columns(grid=100)].mean().abs().to_numpy().max() < 1e-9
+
+
+def _with_speed_profile(df):
+    """Alle Runden: gleiche Sinus-Kurve plus etwas Rauschen (wie echte, gut ausgerichtete Runden)."""
+    df = df.copy()
+    base = 200 + 80 * np.sin(np.linspace(0, 6 * np.pi, GRID))
+    noise = np.random.default_rng(1).normal(scale=3, size=(len(df), GRID))
+    df[[f"speed_{i:03d}" for i in range(GRID)]] = base + noise
+    return df
+
+
+def test_drop_misaligned_laps_removes_lap1_and_shifted_laps():
+    from src.dataset import drop_misaligned_laps
+    df = _with_speed_profile(make_synthetic())
+    df.loc[0, "lap_number"] = 1                                   # stehender Start
+    cols = [f"speed_{i:03d}" for i in range(GRID)]
+    df.loc[5, cols] = df.loc[5, cols].to_numpy()[::-1]            # falsch ausgerichtete Runde
+    out = drop_misaligned_laps(df)
+    assert len(out) == len(df) - 2
+    assert 1 not in out["lap_number"].tolist()
+    assert "align_corr" in out and out["align_corr"].min() >= 0.9
+
+
+def test_drop_misaligned_laps_ignores_driver_labels():
+    from src.dataset import drop_misaligned_laps
+    df = _with_speed_profile(make_synthetic())
+    shuffled = df.assign(driver=np.random.default_rng(2).permutation(df["driver"].to_numpy()))
+    assert drop_misaligned_laps(df)["align_corr"].equals(drop_misaligned_laps(shuffled)["align_corr"])
+
+
+def test_normalize_throttle_per_lap_without_driver_label():
+    from src.dataset import normalize_throttle
+    df = _with_throttle(make_synthetic(), {"AAA": 98.0, "BBB": 100.0, "CCC": 99.0, "DDD": 100.0})
+    thr = [f"throttle_{i:03d}" for i in range(GRID)]
+    first = df.index[df["driver"] == "AAA"][0]
+    df.loc[first, thr] = df.loc[first, thr].to_numpy() * (97.0 / 98.0)   # eine Runde mit anderem Plateau
+    out = normalize_throttle(df)
+    assert out.loc[first, thr].max() == pytest.approx(100.0)              # jede Runde für sich
+    assert out.loc[first, "throttle_level"] == pytest.approx(97.0)
+    shuffled = df.assign(driver=np.random.default_rng(3).permutation(df["driver"].to_numpy()))
+    assert normalize_throttle(shuffled)[thr].equals(out[thr])             # Fahrername spielt keine Rolle

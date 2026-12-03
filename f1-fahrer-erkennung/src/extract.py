@@ -40,6 +40,23 @@ def lap_features(car: pd.DataFrame) -> np.ndarray | None:
     return None if np.isnan(out).any() else out
 
 
+DRS_OPEN = 10             # FastF1-DRS-Codes: 0/1 aus, 8 möglich, 10/12/14 offen
+
+
+def drs_open_share(car: pd.DataFrame) -> float:
+    """Anteil der Rundendistanz mit offenem DRS (NaN, wenn die Spalte fehlt)."""
+    if "DRS" not in car or len(car) < 2:
+        return np.nan
+    d = car["Distance"].to_numpy(dtype=float)
+    if not d[-1] > 0:
+        return np.nan
+    d = d / d[-1]
+    g = np.linspace(0, 1, GRID)
+    drs = car["DRS"].to_numpy(dtype=float)
+    on = drs[np.clip(np.searchsorted(d, g, side="right") - 1, 0, len(drs) - 1)] >= DRS_OPEN
+    return float(on.mean())
+
+
 def lap_timing(lap: pd.Series) -> list[float]:
     """Sektorzeiten [s] und Speed-Traps [km/h] einer Runde, fehlende Werte als NaN (Reihenfolge TIMING_COLUMNS)."""
     out = []
@@ -83,7 +100,8 @@ def extract_race(year: int, round_number: int) -> pd.DataFrame:
         for i in range(len(g)):
             lap = g.iloc[i]
             try:
-                feats = lap_features(lap.get_car_data().add_distance())
+                car = lap.get_car_data().add_distance()
+                feats = lap_features(car)
             except Exception:
                 continue
             if feats is None:
@@ -91,7 +109,8 @@ def extract_race(year: int, round_number: int) -> pd.DataFrame:
             lt = lap["LapTime"]
             rows.append([race_id, year, round_number, event, drv, teams.get(drv, "?"),
                          int(lap["LapNumber"]), lt.total_seconds() if pd.notna(lt) else np.nan,
-                         lap["Compound"], lap["TyreLife"], lap["Stint"], *lap_timing(lap), *feats])
+                         lap["Compound"], lap["TyreLife"], lap["Stint"], *lap_timing(lap),
+                         drs_open_share(car), *feats])
     if not rows:
         return _empty()
     out = pd.DataFrame(rows, columns=list(META_COLUMNS) + feature_columns())

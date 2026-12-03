@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.extract import lap_features, lap_timing, thin_laps
+from src.extract import drs_open_share, lap_features, lap_timing, thin_laps
 
 
 def _car(n=400, distance_end=5000.0):
@@ -52,3 +52,12 @@ def test_thin_laps_even_and_keeps_ends():
     assert len(out) == 22 and out["lap_number"].iloc[0] == 2 and out["lap_number"].iloc[-1] == 51
     assert out["lap_number"].is_monotonic_increasing
     assert len(thin_laps(df.head(10), 22)) == 10
+
+
+def test_drs_open_share_by_distance():
+    c = _car()
+    c["DRS"] = np.where(np.arange(len(c)) < len(c) // 4, 12, 8)     # erstes Viertel offen, sonst nur "möglich"
+    assert drs_open_share(c) == pytest.approx(0.25, abs=0.01)
+    c["DRS"] = 1
+    assert drs_open_share(c) == 0.0
+    assert np.isnan(drs_open_share(c.drop(columns="DRS")))

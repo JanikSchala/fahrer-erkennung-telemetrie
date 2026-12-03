@@ -38,7 +38,8 @@ def make_synthetic(n_races=6, races_per_year=3, drivers_by_team=None, laps_per_d
                                  tyre_life=float(rng.integers(1, 30)), stint=float(rng.integers(1, 4)),
                                  sector1_s=30 + rng.normal(), sector2_s=40 + rng.normal(), sector3_s=20 + rng.normal(),
                                  trap_i1=230 + rng.normal(), trap_i2=250 + rng.normal(),
-                                 trap_fl=280 + rng.normal(), trap_st=300 + rng.normal()))
+                                 trap_fl=280 + rng.normal(), trap_st=300 + rng.normal(),
+                                 drs_open=rng.uniform(0, 0.2)))
     df = pd.DataFrame(meta, columns=list(META_COLUMNS))
     df = pd.concat([df, pd.DataFrame(np.array(feats), columns=feature_columns())], axis=1)
     df["team_raw"] = df["team"]

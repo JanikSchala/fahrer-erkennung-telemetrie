@@ -23,3 +23,9 @@ def test_normalize_team_merges_rebrands():
     assert normalize_team("AlphaTauri") == normalize_team("RB") == normalize_team("Racing Bulls")
     assert normalize_team("Red Bull Racing") != normalize_team("RB")
     assert normalize_team("Unbekannt GmbH") == "Unbekannt GmbH"
+
+
+def test_control_columns_include_drs():
+    from src.config import CONTROL_COLUMNS, META_COLUMNS, TIMING_COLUMNS
+    assert CONTROL_COLUMNS == TIMING_COLUMNS + ("drs_open",)
+    assert set(CONTROL_COLUMNS) <= set(META_COLUMNS)
