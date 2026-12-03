@@ -17,7 +17,7 @@ RATE_LIMIT_RETRIES = 8
 
 
 def lap_features(car: pd.DataFrame) -> np.ndarray | None:
-    """305 Merkmale einer Runde (Speed, Gas, Bremse auf GRID Punkten + 5 Skalare) oder None."""
+    """1605 Merkmale einer Runde (Speed, Gas, Bremse, Gang auf GRID Punkten + 5 Skalare) oder None."""
     if len(car) < MIN_POINTS:
         return None
     raw = car[["Distance", "Speed", "Throttle", "Brake", "nGear"]].to_numpy(dtype=float)
@@ -32,10 +32,24 @@ def lap_features(car: pd.DataFrame) -> np.ndarray | None:
     thr = np.interp(g, d, car["Throttle"].to_numpy(dtype=float))
     brk = np.interp(g, d, car["Brake"].astype(float).to_numpy())
     gear = car["nGear"].to_numpy(dtype=float)
+    # Gang ist eine Stufe: den zuletzt gemessenen Gang nehmen, nicht zwischen 3 und 4 interpolieren.
+    gear_grid = gear[np.clip(np.searchsorted(d, g, side="right") - 1, 0, len(gear) - 1)]
     scalars = [thr.mean(), (thr > 98).mean(), brk.mean(),
                np.abs(np.diff(gear)).sum(), np.std(np.diff(thr))]
-    out = np.concatenate([sp, thr, brk, scalars])
+    out = np.concatenate([sp, thr, brk, gear_grid, scalars])
     return None if np.isnan(out).any() else out
+
+
+def lap_timing(lap: pd.Series) -> list[float]:
+    """Sektorzeiten [s] und Speed-Traps [km/h] einer Runde, fehlende Werte als NaN (Reihenfolge TIMING_COLUMNS)."""
+    out = []
+    for col in ("Sector1Time", "Sector2Time", "Sector3Time"):
+        v = lap.get(col)
+        out.append(v.total_seconds() if pd.notna(v) else np.nan)
+    for col in ("SpeedI1", "SpeedI2", "SpeedFL", "SpeedST"):
+        v = lap.get(col)
+        out.append(float(v) if pd.notna(v) else np.nan)
+    return out
 
 
 def thin_laps(df: pd.DataFrame, max_laps: int = MAX_LAPS_PER_DRIVER) -> pd.DataFrame:
@@ -77,10 +91,11 @@ def extract_race(year: int, round_number: int) -> pd.DataFrame:
             lt = lap["LapTime"]
             rows.append([race_id, year, round_number, event, drv, teams.get(drv, "?"),
                          int(lap["LapNumber"]), lt.total_seconds() if pd.notna(lt) else np.nan,
-                         lap["Compound"], lap["TyreLife"], lap["Stint"], *feats])
+                         lap["Compound"], lap["TyreLife"], lap["Stint"], *lap_timing(lap), *feats])
     if not rows:
         return _empty()
-    return pd.DataFrame(rows, columns=list(META_COLUMNS) + feature_columns())
+    out = pd.DataFrame(rows, columns=list(META_COLUMNS) + feature_columns())
+    return out.astype({c: "float32" for c in feature_columns()})       # halbiert die Dateigröße
 
 
 def rounds_for_year(year: int) -> list[tuple[int, str]]:

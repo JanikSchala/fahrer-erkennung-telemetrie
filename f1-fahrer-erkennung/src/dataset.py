@@ -4,8 +4,33 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS, feature_columns,
-                        normalize_team)
+from src.config import (CHANNELS, FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS, TIMING_COLUMNS,
+                        feature_columns, normalize_team)
+
+
+def grid_of(df: pd.DataFrame) -> int:
+    """Rasterpunkte je Kanal in diesem DataFrame (400 nach der Extraktion, weniger nach coarsen)."""
+    return sum(1 for c in df.columns if c.startswith("speed_") and c[6:].isdigit())
+
+
+def coarsen(df: pd.DataFrame, grid: int) -> pd.DataFrame:
+    """Raster vergröbern: Mittel über Blöcke benachbarter Punkte; Gang als Stufe (erster Wert des Blocks)."""
+    old = grid_of(df)
+    if old % grid:
+        raise ValueError(f"{old} Punkte lassen sich nicht in {grid} gleich große Blöcke teilen")
+    k = old // grid
+    new_cols = {}
+    for ch in CHANNELS:
+        m = df[[f"{ch}_{i:03d}" for i in range(old)]].to_numpy(dtype=float).reshape(len(df), grid, k)
+        vals = m[:, :, 0] if ch == "gear" else m.mean(axis=2)
+        for i in range(grid):
+            new_cols[f"{ch}_{i:03d}"] = vals[:, i]
+    drop = [f"{ch}_{i:03d}" for ch in CHANNELS for i in range(old)]
+    rest = df.drop(columns=drop)
+    meta = [c for c in rest.columns if c not in feature_columns(grid)]
+    out = pd.concat([rest[meta], pd.DataFrame(new_cols, index=df.index)], axis=1)
+    other = [c for c in rest.columns if c not in meta]
+    return pd.concat([out, rest[other]], axis=1)
 
 
 def load_features(feature_dir: Path = FEATURE_DIR) -> pd.DataFrame:
@@ -23,8 +48,8 @@ def load_features(feature_dir: Path = FEATURE_DIR) -> pd.DataFrame:
 def subtract_race_mean(df: pd.DataFrame) -> pd.DataFrame:
     """Pro Rennen das mittlere Profil abziehen (Streckeneffekt)."""
     out = df.copy()
-    cols = feature_columns()
-    out[cols] = out[cols] - out.groupby("race_id")[cols].transform("mean")
+    cols = feature_columns(grid_of(df))
+    out[cols] = out[cols].astype(float) - out.groupby("race_id")[cols].transform("mean")
     return out
 
 
@@ -43,18 +68,24 @@ def eligible_drivers(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER,
 
 
 def feature_matrix(df: pd.DataFrame) -> np.ndarray:
-    """Die 305 Merkmalsspalten als float-Matrix (Runden x 305)."""
-    return df[feature_columns()].to_numpy(dtype=float)
+    """Die Telemetrie-Merkmale (feature_columns) als float-Matrix (Runden x 1605 beim vollen Raster)."""
+    return df[feature_columns(grid_of(df))].to_numpy(dtype=float)
 
 
 def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
-    """Kontrollmerkmale: Reifenmischung (One-Hot), Reifenalter, Rundennummer."""
+    """Kontrollmerkmale: Reifenmischung (One-Hot), Reifenalter, Rundennummer, Sektorzeiten, Speed-Traps.
+
+    Sektorzeiten und Speed-Traps werden relativ zum Rennmittel genommen (sonst lernt das Kontrollmodell
+    die Strecke); fehlende Werte werden mit 0 gefüllt, also mit dem Rennmittel.
+    """
     # FastF1 liefert fehlende Mischungen teils als Text "None" statt als NaN.
     comp = df["compound"].fillna("UNKNOWN").astype(str).replace({"None": "UNKNOWN", "nan": "UNKNOWN"})
     compound = pd.get_dummies(comp, prefix="cmp", dtype=float)
     num = df[["tyre_life", "lap_number"]].astype(float)
     num = num.fillna(num.median())
-    return np.hstack([compound.to_numpy(), num.to_numpy()])
+    timing = df[list(TIMING_COLUMNS)].astype(float)
+    timing = (timing - timing.groupby(df["race_id"]).transform("mean")).fillna(0.0)
+    return np.hstack([compound.to_numpy(), num.to_numpy(), timing.to_numpy()])
 
 
 def dataset_report(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER) -> dict[str, pd.DataFrame]:
@@ -71,8 +102,8 @@ def dataset_report(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER) -> dic
             "laps_per_driver": per_driver, "drivers_below_min": below}
 
 
-def _channel(ch: str) -> list[str]:
-    return [f"{ch}_{i:03d}" for i in range(GRID)]
+def _channel(ch: str, grid: int = GRID) -> list[str]:
+    return [f"{ch}_{i:03d}" for i in range(grid)]
 
 
 def drop_broken_laps(df: pd.DataFrame) -> pd.DataFrame:
@@ -89,7 +120,7 @@ def normalize_throttle(df: pd.DataFrame, plateau_quantile: float = 0.9) -> pd.Da
     genau wie in der Extraktion.
     """
     out = df.copy()
-    cols = _channel("throttle")
+    cols = _channel("throttle", grid_of(df))
     thr = out[cols].to_numpy(dtype=float)
     lap_level = np.quantile(thr, plateau_quantile, axis=1)
     level = pd.Series(lap_level, index=out.index).groupby([out["race_id"], out["driver"]]).transform("median")

@@ -3,10 +3,19 @@ from src.config import feature_columns, normalize_team
 
 def test_feature_columns_layout():
     cols = feature_columns()
-    assert len(cols) == 305
-    assert cols[0] == "speed_000" and cols[99] == "speed_099"
-    assert cols[100] == "throttle_000" and cols[299] == "brake_099"
-    assert cols[300:] == ["thr_mean", "thr_full", "brk_mean", "gear_changes", "thr_mod"]
+    assert len(cols) == 4 * 400 + 5 == 1605
+    assert cols[0] == "speed_000" and cols[399] == "speed_399"
+    assert cols[400] == "throttle_000" and cols[800] == "brake_000" and cols[1200] == "gear_000"
+    assert cols[1599] == "gear_399"
+    assert cols[1600:] == ["thr_mean", "thr_full", "brk_mean", "gear_changes", "thr_mod"]
+    small = feature_columns(grid=100)
+    assert len(small) == 405 and small[100] == "throttle_000"
+
+
+def test_timing_columns_are_meta():
+    from src.config import META_COLUMNS, TIMING_COLUMNS
+    assert TIMING_COLUMNS == ("sector1_s", "sector2_s", "sector3_s", "trap_i1", "trap_i2", "trap_fl", "trap_st")
+    assert set(TIMING_COLUMNS) <= set(META_COLUMNS)
 
 
 def test_normalize_team_merges_rebrands():

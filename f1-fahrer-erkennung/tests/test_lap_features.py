@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.extract import lap_features, thin_laps
+from src.extract import lap_features, lap_timing, thin_laps
 
 
 def _car(n=400, distance_end=5000.0):
@@ -14,12 +14,28 @@ def _car(n=400, distance_end=5000.0):
 
 def test_lap_features_values():
     v = lap_features(_car())
-    assert v.shape == (305,)
-    assert v[300] == pytest.approx(100.0)   # thr_mean
-    assert v[301] == pytest.approx(1.0)     # thr_full
-    assert v[302] == pytest.approx(0.0)     # brk_mean
-    assert v[303] == 3                      # gear_changes
-    assert v[304] == pytest.approx(0.0)     # thr_mod
+    assert v.shape == (1605,)
+    assert v[1600] == pytest.approx(100.0)   # thr_mean
+    assert v[1601] == pytest.approx(1.0)     # thr_full
+    assert v[1602] == pytest.approx(0.0)     # brk_mean
+    assert v[1603] == 3                      # gear_changes
+    assert v[1604] == pytest.approx(0.0)     # thr_mod
+
+
+def test_gear_profile_is_stepwise_not_interpolated():
+    gear = lap_features(_car())[1200:1600]
+    assert set(np.unique(gear)) == {3.0, 4.0}          # keine Zwischenwerte wie 3,5
+    assert gear[0] == 3 and gear[-1] == 4
+    assert (np.abs(np.diff(gear)) > 0).sum() == 3      # drei Schaltvorgänge bleiben drei
+
+
+def test_lap_timing_seconds_and_missing():
+    lap = pd.Series({"Sector1Time": pd.Timedelta(seconds=31.285), "Sector2Time": pd.NaT,
+                     "Sector3Time": pd.Timedelta(seconds=20.0), "SpeedI1": 230.0, "SpeedI2": np.nan,
+                     "SpeedFL": 276.0, "SpeedST": 296.0})
+    t = lap_timing(lap)
+    assert t[0] == pytest.approx(31.285) and np.isnan(t[1]) and t[2] == pytest.approx(20.0)
+    assert t[3] == 230.0 and np.isnan(t[4]) and t[5:] == [276.0, 296.0]
 
 
 def test_lap_features_none_when_unusable():

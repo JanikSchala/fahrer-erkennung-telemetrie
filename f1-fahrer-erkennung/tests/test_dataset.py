@@ -1,7 +1,8 @@
 import numpy as np
+import pandas as pd
 import pytest
 
-from src.config import feature_columns
+from src.config import GRID, META_COLUMNS, feature_columns
 from src.dataset import (dataset_report, eligible_drivers, load_features, nuisance_matrix,
                          subtract_race_mean)
 from tests.synthetic import make_synthetic
@@ -45,10 +46,10 @@ def test_load_features_normalizes_team_and_keeps_raw(tmp_path):
 def _with_throttle(df, plateau_by_driver):
     """Gas-Profil: halbe Runde Vollgas auf dem Niveau des Fahrers, sonst 40 %."""
     df = df.copy()
-    thr = [f"throttle_{i:03d}" for i in range(100)]
+    thr = [f"throttle_{i:03d}" for i in range(GRID)]
     for drv, level in plateau_by_driver.items():
         m = df["driver"] == drv
-        prof = np.where(np.arange(100) < 50, level, 40.0)
+        prof = np.where(np.arange(GRID) < GRID // 2, level, 40.0)
         df.loc[m, thr] = np.tile(prof, (m.sum(), 1))
     return df
 
@@ -57,7 +58,7 @@ def test_normalize_throttle_removes_sensor_calibration():
     from src.dataset import normalize_throttle
     df = _with_throttle(make_synthetic(), {"AAA": 98.0, "BBB": 100.0, "CCC": 99.0, "DDD": 100.0})
     out = normalize_throttle(df)
-    thr = [f"throttle_{i:03d}" for i in range(100)]
+    thr = [f"throttle_{i:03d}" for i in range(GRID)]
     for drv in ("AAA", "BBB", "CCC"):
         assert out.loc[out["driver"] == drv, thr].to_numpy().max() == pytest.approx(100.0)
     a = out[out["driver"] == "AAA"].iloc[0]; b = out[out["driver"] == "BBB"].iloc[0]
@@ -81,5 +82,37 @@ def test_nuisance_matrix_treats_string_none_as_unknown():
     df.loc[0, "compound"] = None
     df.loc[1, "compound"] = "None"              # so steht es in den echten Parquet-Dateien
     m = nuisance_matrix(df)
-    assert m.shape[1] == 2 + 2                  # SOFT, UNKNOWN + Reifenalter, Rundennummer
+    assert m.shape[1] == 2 + 2 + 7              # SOFT, UNKNOWN + Reifenalter, Rundennummer + 7 Zeiten/Speed-Traps
     assert m[0, 1] == 1.0 and m[1, 1] == 1.0
+
+
+def test_nuisance_timing_is_relative_to_race_and_filled():
+    df = make_synthetic()
+    df.loc[df["race_id"] == df["race_id"].iloc[0], "sector1_s"] += 100.0   # langsame Strecke
+    df.loc[5, "trap_st"] = np.nan
+    m = nuisance_matrix(df)
+    s1 = m[:, -7]
+    per_race = pd.Series(s1).groupby(df["race_id"].to_numpy()).mean()
+    assert np.allclose(per_race, 0.0, atol=1e-9)                          # Streckeneffekt raus
+    assert not np.isnan(m).any()
+
+
+def test_coarsen_averages_blocks_and_keeps_steps():
+    from src.dataset import coarsen
+    df = make_synthetic()
+    df[[f"speed_{i:03d}" for i in range(GRID)]] = np.arange(GRID, dtype=float)
+    df[[f"gear_{i:03d}" for i in range(GRID)]] = np.repeat([3.0, 4.0], GRID // 2)
+    out = coarsen(df, 100)
+    assert out.filter(regex=r"^speed_\d+$").shape[1] == 100 and "speed_100" not in out
+    assert out["speed_000"].iloc[0] == pytest.approx(np.mean(np.arange(GRID // 100)))   # Blockmittel
+    assert set(np.unique(out.filter(regex=r"^gear_\d+$").to_numpy())) == {3.0, 4.0}          # Gang bleibt Stufe
+    assert out[list(META_COLUMNS)].equals(df[list(META_COLUMNS)])                       # Metadaten unverändert
+    assert set(feature_columns(grid=100)) <= set(out.columns)
+
+
+def test_dataset_functions_follow_grid_of_frame():
+    from src.dataset import coarsen, feature_matrix, prepare
+    small = coarsen(make_synthetic(), 100)
+    assert feature_matrix(small).shape[1] == 405
+    p = prepare(small)
+    assert p.groupby("race_id")[feature_columns(grid=100)].mean().abs().to_numpy().max() < 1e-9
