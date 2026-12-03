@@ -19,6 +19,8 @@ DATA_DIR = ROOT / "data"
 FEATURE_DIR = DATA_DIR / "features"
 CACHE_DIR = DATA_DIR / "_fastf1_cache"
 RESULT_DIR = ROOT / "results"
+PREPARED_PATH = DATA_DIR / "prepared.parquet"
+FIGURE_DIR = RESULT_DIR / "figures"
 
 # Umbenennungen zählen nicht als Teamwechsel (klein geschrieben verglichen).
 # Die echten TeamName-Strings werden in Task 5 gegen die Daten geprüft.

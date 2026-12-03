@@ -18,3 +18,7 @@ python -m src.extract --years 2022 2023 2024 2025
 ```
 
 Der Lauf ist wieder aufnehmbar (vorhandene Dateien werden übersprungen). Ergebnis: `data/features/{jahr}_{runde}.parquet` und `data/extraction_log.csv`.
+
+## Server
+
+Für die schweren Läufe (Stufe B) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
