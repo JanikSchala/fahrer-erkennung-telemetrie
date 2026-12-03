@@ -1,0 +1,173 @@
+"""Extraktion der Rundenmerkmale aus FastF1, Rennen für Rennen."""
+import argparse
+import shutil
+import time
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from src.config import (CACHE_DIR, DATA_DIR, FEATURE_DIR, GRID, MAX_LAPS_PER_DRIVER,
+                        META_COLUMNS, QUICKLAP_THRESHOLD, SEASONS, feature_columns)
+
+MIN_POINTS = 200          # weniger Messpunkte pro Runde: unbrauchbar
+MIN_CLEAN_LAPS = 100      # weniger saubere Runden im Rennen: leer
+RATE_LIMIT_WAIT = 600     # Sekunden, bei echtem Rate-Limit (FastF1: 500 Aufrufe pro Stunde)
+RATE_LIMIT_RETRIES = 8
+
+
+def lap_features(car: pd.DataFrame) -> np.ndarray | None:
+    """305 Merkmale einer Runde (Speed, Gas, Bremse auf GRID Punkten + 5 Skalare) oder None."""
+    if len(car) < MIN_POINTS:
+        return None
+    raw = car[["Distance", "Speed", "Throttle", "Brake", "nGear"]].to_numpy(dtype=float)
+    if np.isnan(raw).any():      # NaN in den Rohdaten, auch zwischen den Rasterpunkten
+        return None
+    d = car["Distance"].to_numpy(dtype=float)
+    if not d[-1] > 0:
+        return None
+    d = d / d[-1]
+    g = np.linspace(0, 1, GRID)
+    sp = np.interp(g, d, car["Speed"].to_numpy(dtype=float))
+    thr = np.interp(g, d, car["Throttle"].to_numpy(dtype=float))
+    brk = np.interp(g, d, car["Brake"].astype(float).to_numpy())
+    gear = car["nGear"].to_numpy(dtype=float)
+    scalars = [thr.mean(), (thr > 98).mean(), brk.mean(),
+               np.abs(np.diff(gear)).sum(), np.std(np.diff(thr))]
+    out = np.concatenate([sp, thr, brk, scalars])
+    return None if np.isnan(out).any() else out
+
+
+def thin_laps(df: pd.DataFrame, max_laps: int = MAX_LAPS_PER_DRIVER) -> pd.DataFrame:
+    """Höchstens max_laps gleichmäßig verteilte Runden eines Fahrers (Spalte lap_number)."""
+    df = df.sort_values("lap_number")
+    if len(df) <= max_laps:
+        return df
+    idx = np.linspace(0, len(df) - 1, max_laps).astype(int)
+    return df.iloc[idx]
+
+
+def _empty() -> pd.DataFrame:
+    return pd.DataFrame(columns=list(META_COLUMNS) + feature_columns())
+
+
+def extract_race(year: int, round_number: int) -> pd.DataFrame:
+    """Merkmale eines Rennens. FastF1-Cache muss vom Aufrufer aktiviert sein."""
+    import fastf1
+    s = fastf1.get_session(year, round_number, "R")
+    s.load(laps=True, telemetry=True, weather=False, messages=False)
+    laps = s.laps.pick_wo_box().pick_track_status("1").pick_quicklaps(QUICKLAP_THRESHOLD)
+    if len(laps) < MIN_CLEAN_LAPS:
+        return _empty()
+    teams = s.results.set_index("Abbreviation")["TeamName"].to_dict()
+    event = str(s.event["EventName"])
+    race_id = f"{year}-{round_number:02d}"
+    rows = []
+    for drv, g in laps.groupby("Driver"):
+        g = g.assign(lap_number=g["LapNumber"])
+        g = thin_laps(g)
+        for i in range(len(g)):
+            lap = g.iloc[i]
+            try:
+                feats = lap_features(lap.get_car_data().add_distance())
+            except Exception:
+                continue
+            if feats is None:
+                continue
+            lt = lap["LapTime"]
+            rows.append([race_id, year, round_number, event, drv, teams.get(drv, "?"),
+                         int(lap["LapNumber"]), lt.total_seconds() if pd.notna(lt) else np.nan,
+                         lap["Compound"], lap["TyreLife"], lap["Stint"], *feats])
+    if not rows:
+        return _empty()
+    return pd.DataFrame(rows, columns=list(META_COLUMNS) + feature_columns())
+
+
+def rounds_for_year(year: int) -> list[tuple[int, str]]:
+    """(Rundennummer, Eventname) aller bereits gefahrenen Rennen des Jahres."""
+    import fastf1
+    sched = fastf1.get_event_schedule(year, include_testing=False)
+    past = sched[pd.to_datetime(sched["EventDate"]) < pd.Timestamp.now()]
+    return [(int(r.RoundNumber), str(r.EventName)) for r in past.itertuples()]
+
+
+def _clear_year_cache(cache_dir: Path, year: int) -> None:
+    ydir = Path(cache_dir) / str(year)
+    if ydir.is_dir():
+        for child in ydir.iterdir():
+            shutil.rmtree(child, ignore_errors=True) if child.is_dir() else child.unlink()
+
+
+def _is_rate_limit(e: Exception) -> bool:
+    text = f"{type(e).__name__} {e}".lower()
+    return "ratelimit" in text or "rate limit" in text or "calls/h" in text or "429" in text
+
+
+def _with_rate_limit_retry(fn, *args):
+    """fn(*args) aufrufen, bei Rate-Limit warten und wiederholen."""
+    for attempt in range(RATE_LIMIT_RETRIES + 1):
+        try:
+            return fn(*args)
+        except Exception as e:
+            if _is_rate_limit(e) and attempt < RATE_LIMIT_RETRIES:
+                print(f"Rate-Limit, warte {RATE_LIMIT_WAIT}s (Versuch {attempt + 1})", flush=True)
+                time.sleep(RATE_LIMIT_WAIT)
+                continue
+            raise
+
+
+def run_extraction(years=SEASONS, out_dir=FEATURE_DIR, cache_dir=CACHE_DIR, force=False,
+                   rounds_fn=rounds_for_year, extract_fn=extract_race) -> pd.DataFrame:
+    """Alle Rennen der Jahre extrahieren. Protokolltabelle: year, round, event, status, rows, message."""
+    import fastf1
+    out_dir, cache_dir = Path(out_dir), Path(cache_dir)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    fastf1.Cache.enable_cache(str(cache_dir))
+    log = []
+
+    def note(year, rnd, event, status, n=0, msg=""):
+        log.append(dict(year=year, round=rnd, event=event, status=status, rows=n, message=msg))
+        print(f"{year} R{rnd:02d} {event}: {status} {n} {msg}", flush=True)
+
+    for year in years:
+        try:
+            rounds = _with_rate_limit_retry(rounds_fn, year)
+        except Exception as e:
+            note(year, 0, "Rennkalender", "error", 0, f"{type(e).__name__}: {e}"[:300])
+            continue
+        for rnd, event in rounds:
+            target = out_dir / f"{year}_{rnd:02d}.parquet"
+            if target.exists() and not force:
+                note(year, rnd, event, "skipped_exists")
+                continue
+            try:
+                df = _with_rate_limit_retry(extract_fn, year, rnd)
+                if df is None or len(df) == 0:
+                    note(year, rnd, event, "empty")
+                else:
+                    df.to_parquet(target, index=False)
+                    note(year, rnd, event, "ok", len(df))
+            except Exception as e:
+                note(year, rnd, event, "error", 0, f"{type(e).__name__}: {e}"[:300])
+            finally:
+                _clear_year_cache(cache_dir, year)
+    return pd.DataFrame(log, columns=["year", "round", "event", "status", "rows", "message"])
+
+
+def main(argv=None) -> int:
+    ap = argparse.ArgumentParser(description="FastF1-Rundenmerkmale extrahieren")
+    ap.add_argument("--years", nargs="+", type=int, default=list(SEASONS))
+    ap.add_argument("--force", action="store_true")
+    args = ap.parse_args(argv)
+    import fastf1
+    fastf1.set_log_level("WARNING")
+    log = run_extraction(args.years, force=args.force)
+    DATA_DIR.mkdir(parents=True, exist_ok=True)
+    log.to_csv(DATA_DIR / "extraction_log.csv", index=False)
+    print(log["status"].value_counts().to_string())
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

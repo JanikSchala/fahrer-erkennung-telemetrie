@@ -1,0 +1,45 @@
+"""Konstanten und Hilfsfunktionen für das ganze Projekt."""
+from pathlib import Path
+
+SEASONS = (2022, 2023, 2024, 2025)
+GRID = 100
+MAX_LAPS_PER_DRIVER = 22
+QUICKLAP_THRESHOLD = 1.05
+MIN_LAPS_PER_DRIVER = 300
+MIN_SEASONS = 2
+SEED = 42
+
+CHANNELS = ("speed", "throttle", "brake")
+SCALARS = ("thr_mean", "thr_full", "brk_mean", "gear_changes", "thr_mod")
+META_COLUMNS = ("race_id", "year", "round", "event", "driver", "team",
+                "lap_number", "lap_time_s", "compound", "tyre_life", "stint")
+
+ROOT = Path(__file__).resolve().parent.parent
+DATA_DIR = ROOT / "data"
+FEATURE_DIR = DATA_DIR / "features"
+CACHE_DIR = DATA_DIR / "_fastf1_cache"
+RESULT_DIR = ROOT / "results"
+
+# Umbenennungen zählen nicht als Teamwechsel (klein geschrieben verglichen).
+# Die echten TeamName-Strings werden in Task 5 gegen die Daten geprüft.
+TEAM_ALIASES = {
+    "alfa romeo": "Sauber",
+    "alfa romeo racing": "Sauber",
+    "kick sauber": "Sauber",
+    "sauber": "Sauber",
+    "alphatauri": "Racing Bulls",
+    "scuderia alphatauri": "Racing Bulls",
+    "rb": "Racing Bulls",
+    "rb f1 team": "Racing Bulls",
+    "visa cash app rb": "Racing Bulls",
+    "racing bulls": "Racing Bulls",
+}
+
+
+def feature_columns() -> list[str]:
+    cols = [f"{ch}_{i:03d}" for ch in CHANNELS for i in range(GRID)]
+    return cols + list(SCALARS)
+
+
+def normalize_team(name: str) -> str:
+    return TEAM_ALIASES.get(str(name).strip().lower(), name)
