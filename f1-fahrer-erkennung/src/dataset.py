@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (FEATURE_DIR, MIN_LAPS_PER_DRIVER, MIN_SEASONS, feature_columns,
+from src.config import (FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS, feature_columns,
                         normalize_team)
 
 
@@ -49,7 +49,9 @@ def feature_matrix(df: pd.DataFrame) -> np.ndarray:
 
 def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
     """Kontrollmerkmale: Reifenmischung (One-Hot), Reifenalter, Rundennummer."""
-    compound = pd.get_dummies(df["compound"].fillna("UNKNOWN").astype(str), prefix="cmp", dtype=float)
+    # FastF1 liefert fehlende Mischungen teils als Text "None" statt als NaN.
+    comp = df["compound"].fillna("UNKNOWN").astype(str).replace({"None": "UNKNOWN", "nan": "UNKNOWN"})
+    compound = pd.get_dummies(comp, prefix="cmp", dtype=float)
     num = df[["tyre_life", "lap_number"]].astype(float)
     num = num.fillna(num.median())
     return np.hstack([compound.to_numpy(), num.to_numpy()])
@@ -67,3 +69,40 @@ def dataset_report(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER) -> dic
     below = per_driver[per_driver["laps"] < min_laps].reset_index(drop=True)
     return {"laps_per_year": per_year, "laps_per_team": per_team,
             "laps_per_driver": per_driver, "drivers_below_min": below}
+
+
+def _channel(ch: str) -> list[str]:
+    return [f"{ch}_{i:03d}" for i in range(GRID)]
+
+
+def drop_broken_laps(df: pd.DataFrame) -> pd.DataFrame:
+    """Runden mit Sensorausfall entfernen: Bremse über die halbe Runde oder kein Gangwechsel."""
+    broken = (df["brk_mean"] > 0.5) | (df["gear_changes"] == 0)
+    return df[~broken].reset_index(drop=True)
+
+
+def normalize_throttle(df: pd.DataFrame, plateau_quantile: float = 0.9) -> pd.DataFrame:
+    """Gas je Fahrer und Rennen auf sein Vollgas-Niveau normieren (Sensorkalibrierung 98/99/100 %).
+
+    Das Vollgas-Niveau ist der Median (über die Runden) des 90-%-Quantils der Gaswerte einer Runde.
+    Danach werden thr_mean, thr_full und thr_mod aus dem normierten Raster neu berechnet,
+    genau wie in der Extraktion.
+    """
+    out = df.copy()
+    cols = _channel("throttle")
+    thr = out[cols].to_numpy(dtype=float)
+    lap_level = np.quantile(thr, plateau_quantile, axis=1)
+    level = pd.Series(lap_level, index=out.index).groupby([out["race_id"], out["driver"]]).transform("median")
+    level = level.to_numpy()
+    level = np.where(level > 50, level, 100.0)            # ohne Vollgas-Anteil nicht skalieren
+    thr = np.clip(thr * (100.0 / level)[:, None], 0.0, 100.0)
+    out[cols] = thr
+    out["thr_mean"] = thr.mean(axis=1)
+    out["thr_full"] = (thr > 98).mean(axis=1)
+    out["thr_mod"] = np.std(np.diff(thr, axis=1), axis=1)
+    return pd.concat([out, pd.Series(level, index=out.index, name="throttle_level")], axis=1)
+
+
+def prepare(df: pd.DataFrame) -> pd.DataFrame:
+    """Gesamte Aufbereitung: Sensorausfälle entfernen, Gas normieren, Streckeneffekt abziehen."""
+    return subtract_race_mean(normalize_throttle(drop_broken_laps(df)))
