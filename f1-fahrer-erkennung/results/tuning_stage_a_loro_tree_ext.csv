@@ -1,0 +1,2 @@
+max_depth,min_samples_leaf,mean_acc,mean_auc,n_duels,seconds
+1,1,0.6553657104997133,0.6593746319750537,98,2.193911931011826

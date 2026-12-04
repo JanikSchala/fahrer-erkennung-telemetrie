@@ -65,7 +65,16 @@ STAGE_A_EXTENSIONS: dict[str, dict] = {
         "logreg_l2": {"pca__n_components": [0.95, 0.99], "logisticregression__C": [30, 100]},
         "logreg_l1": {"logisticregression__C": [30, 100], "logisticregression__max_iter": [2000]},
     },
-    "loro": {},
+    "loro": {
+        "logreg_l2": {"pca__n_components": [0.5, 0.8], "logisticregression__C": [0.0001, 0.0003]},
+        "logreg_l1": {"logisticregression__C": [0.003, 0.01], "logisticregression__max_iter": [2000]},
+        "lda": [{"pca__n_components": [0.2, 0.3], "lineardiscriminantanalysis__solver": ["svd"]},
+                {"pca__n_components": [0.2, 0.3], "lineardiscriminantanalysis__solver": ["lsqr"],
+                 "lineardiscriminantanalysis__shrinkage": ["auto"]}],
+        "knn": {"pca__n_components": [0.5], "kneighborsclassifier__n_neighbors": [5, 15]},
+        "tree": {"max_depth": [1], "min_samples_leaf": [1]},
+        "forest": {"max_features": [0.5], "min_samples_leaf": [1, 3]},
+    },
 }
 
 

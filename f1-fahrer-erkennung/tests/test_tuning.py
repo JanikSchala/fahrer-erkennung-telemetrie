@@ -120,5 +120,6 @@ def test_stage_a_extensions_name_existing_parameters():
     from src.tuning import STAGE_A_EXTENSIONS
     models = make_models()
     for mode, grids in STAGE_A_EXTENSIONS.items():
-        for name, g in grids.items():
-            assert all(k in models[name].get_params() for k in g), (mode, name)
+        for name, grid in grids.items():
+            for g in (grid if isinstance(grid, list) else [grid]):
+                assert all(k in models[name].get_params() for k in g), (mode, name)
