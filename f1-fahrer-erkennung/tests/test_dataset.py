@@ -236,3 +236,12 @@ def test_prepare_with_align_adds_shift_column():
     from src.dataset import prepare
     df = _with_speed_profile(make_synthetic())
     assert "align_shift" in prepare(df, align=True) and "align_shift" not in prepare(df)
+
+
+def test_align_laps_works_with_copy_on_write():
+    from src.dataset import align_laps
+    df = _with_speed_profile(make_synthetic())
+    cols = [f"speed_{i:03d}" for i in range(GRID)]
+    df.loc[3, cols] = np.roll(df.loc[3, cols].to_numpy(dtype=float), 1)
+    with pd.option_context("mode.copy_on_write", True):        # Standard ab pandas 3
+        assert align_laps(df).loc[3, "align_shift"] == -1

@@ -194,7 +194,7 @@ def align_laps(df: pd.DataFrame, max_shift: int = 3) -> pd.DataFrame:
         shifts[idx] = candidates[np.argmax(np.array(scores), axis=0)]
     for ch in CHANNELS:
         cols = [f"{ch}_{i:03d}" for i in range(grid)]
-        vals = df[cols].to_numpy(dtype=float)
+        vals = df[cols].to_numpy(dtype=float, copy=True)      # beschreibbar, auch mit Copy-on-Write
         for s in np.unique(shifts[shifts != 0]):
             rows = shifts == s
             vals[rows] = np.roll(vals[rows], s, axis=1)
