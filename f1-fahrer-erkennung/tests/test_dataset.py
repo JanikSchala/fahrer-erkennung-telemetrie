@@ -245,3 +245,30 @@ def test_align_laps_works_with_copy_on_write():
     df.loc[3, cols] = np.roll(df.loc[3, cols].to_numpy(dtype=float), 1)
     with pd.option_context("mode.copy_on_write", True):        # Standard ab pandas 3
         assert align_laps(df).loc[3, "align_shift"] == -1
+
+
+def test_subtract_team_mean_zero_per_team_and_race():
+    from src.dataset import subtract_team_mean
+    out = subtract_team_mean(make_synthetic())
+    means = out.groupby(["race_id", "team"])[feature_columns()].mean()
+    assert np.allclose(means.to_numpy(), 0, atol=1e-9)
+
+
+def test_subtract_team_mean_ignores_driver_labels():
+    from src.dataset import subtract_team_mean
+    df = make_synthetic()
+    shuffled = df.assign(driver=df.groupby(["race_id", "team"])["driver"].transform(
+        lambda d: np.random.default_rng(4).permutation(d.to_numpy())))
+    a, b = subtract_team_mean(df, drop_single=False), subtract_team_mean(shuffled, drop_single=False)
+    assert np.allclose(a[feature_columns()].to_numpy(), b[feature_columns()].to_numpy())
+
+
+def test_subtract_team_mean_drops_single_driver_teams():
+    from src.dataset import subtract_team_mean
+    df = make_synthetic()
+    df = df[~((df["driver"] == "BBB") & (df["race_id"] == "2022-01"))]
+    out = subtract_team_mean(df)
+    assert not ((out["race_id"] == "2022-01") & (out["team"] == "T1")).any()
+    assert (out["team_n_drivers"] >= 2).all()
+    kept = subtract_team_mean(df, drop_single=False)
+    assert ((kept["race_id"] == "2022-01") & (kept["team"] == "T1")).sum() == 20

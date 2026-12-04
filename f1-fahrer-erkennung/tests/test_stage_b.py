@@ -86,3 +86,12 @@ def test_balanced_accuracy_is_mean_recall_per_driver():
     expected = (p["pred"] == p["driver"]).groupby(p["driver"]).mean().mean()
     assert r.balanced_accuracy == pytest.approx(expected)
     assert "balanced_accuracy" in results_table({"lda": r}).columns
+
+
+def test_team_relative_removes_car_but_keeps_driver():
+    from src.dataset import subtract_team_mean
+    car_only = subtract_team_mean(subtract_race_mean(make_synthetic(driver_signal=0.0, team_signal=3.0)))
+    r = run_stage_b(car_only, _lda(), "loro", min_laps=10)["lda"]
+    assert r.accuracy < 0.4                                   # ohne Fahrersignal bleibt nur Raten
+    driver = subtract_team_mean(subtract_race_mean(make_synthetic(driver_signal=2.0, team_signal=3.0)))
+    assert run_stage_b(driver, _lda(), "loro", min_laps=10)["lda"].accuracy > 0.9

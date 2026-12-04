@@ -1,7 +1,8 @@
 """Stufe B auf dem Server rechnen. Aufruf: python -m scripts.run_stage_b [abschnitt ...] [--n-jobs 80]
 
 Abschnitte: main (LORO, alle Modelle), balanced (L2, LDA, Forest mit gleich gewichteten Fahrern), nuisance (Kontrollmodell LORO), season (Saison-Split mit Kontrolle),
-shuffle (Zufallsteilung als Leakage-Beispiel), channels, grid, align, fuel (Varianten, L2 bzw. LDA, group10).
+shuffle (Zufallsteilung als Leakage-Beispiel), channels, grid, align, fuel (Varianten, L2 bzw. LDA, group10),
+teamrel (teamrelative Merkmale, LORO und Saison, Einstellungen aus tuning_teamrel_*).
 Je Abschnitt und Modell results/stage_b_<tag>_<modell>.csv (eine Zeile) und für die Hauptläufe
 results/stage_b_pred_<tag>_<modell>.csv (Vorhersage je Testrunde). Fertiges wird nicht neu gerechnet.
 Tuning-Rennen sind nie Testrennen.
@@ -15,14 +16,14 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from src.config import RESULT_DIR
-from src.dataset import coarsen, eligible_drivers, feature_matrix, load_features, prepare
+from src.dataset import coarsen, eligible_drivers, feature_matrix, load_features, prepare, subtract_team_mean
 from src.evaluate import evaluate_splits
 from src.models import make_models, with_balanced_classes
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
 
 MAX_JOBS = 96
-SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel"]
+SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel", "teamrel"]
 CHANNEL_SETS = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
                 "speed_throttle_brake": ("speed", "throttle", "brake"),
                 "all_channels": ("speed", "throttle", "brake", "gear"), "all": None}
@@ -97,6 +98,15 @@ def main() -> None:
             store("fuel_trend_lda", base, lda, "group10", skip, n_jobs)
             no_trend = prepare(raw, fuel_trend=False)
             store("fuel_none", no_trend, {**l2, **lda}, "group10", skip, n_jobs)
+        elif section == "teamrel":
+            names = ("lda", "logreg_l2", "forest")
+            missing = [n for n in names if not (RESULT_DIR / f"tuning_teamrel_{n}.csv").exists()]
+            if missing:
+                raise SystemExit(f"Tuning fehlt: {missing} (run_tuning --team-relative)")
+            teamrel = {n: m for n, m in tuned_models("tuning_teamrel_").items() if n in names}
+            rel = subtract_team_mean(base).reset_index(drop=True)
+            store("loro_teamrel", rel, teamrel, "loro", skip, n_jobs, preds=True)
+            store("season_teamrel", rel, teamrel, "season", skip, n_jobs, preds=True)
         else:
             raise SystemExit(f"unbekannter Abschnitt {section}")
 

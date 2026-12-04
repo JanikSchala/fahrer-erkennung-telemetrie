@@ -53,6 +53,23 @@ def subtract_race_mean(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def subtract_team_mean(df: pd.DataFrame, drop_single: bool = True) -> pd.DataFrame:
+    """Pro Rennen und Team das mittlere Profil aller Runden des Teams abziehen (Auto herausrechnen).
+
+    Ungewichtet über Runden, also ohne Fahrernamen. Übrig bleibt, wie sich ein Fahrer vom Teamkollegen
+    unterscheidet. drop_single entfernt Teams mit nur einem Fahrer im Rennen (dort bliebe vom Fahrer
+    nichts übrig). Spalte team_n_drivers: wie viele Fahrer des Teams in diesem Rennen gewertet sind.
+    """
+    keys = [df["race_id"], df["team"]]
+    n = df.groupby(keys)["driver"].transform("nunique").rename("team_n_drivers")
+    out = pd.concat([df, n], axis=1)
+    if drop_single:
+        out = out[out["team_n_drivers"] >= 2].copy()
+    cols = feature_columns(grid_of(out))
+    out[cols] = out[cols].astype(float) - out.groupby(["race_id", "team"])[cols].transform("mean")
+    return out
+
+
 def subtract_race_trend(df: pd.DataFrame) -> pd.DataFrame:
     """Pro Rennen eine Gerade über die Rundennummer abziehen: Rennmittel plus Kraftstoff-Trend.
 
