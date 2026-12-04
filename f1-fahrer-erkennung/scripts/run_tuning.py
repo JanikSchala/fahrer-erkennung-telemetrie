@@ -1,7 +1,7 @@
 """Hyperparameter-Tuning auf den Tuning-Rennen (Stufe-B-Daten). Aufruf: python -m scripts.run_tuning [modell ...]
 
 Schreibt results/tuning_<modell>.csv (vorhandene Dateien werden nicht neu gerechnet, --recompute erzwingt es).
-Nutzt höchstens MAX_JOBS Kerne (der Server wird geteilt).
+Nutzt höchstens MAX_JOBS Kerne je Lauf (der Server wird geteilt).
 """
 import argparse
 import warnings
@@ -9,9 +9,9 @@ import warnings
 from src.config import RESULT_DIR
 from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
 from src.results import cached
-from src.tuning import GRIDS, pick_tuning_races, tune
+from src.tuning import EXTENSIONS, GRIDS, pick_tuning_races, tune
 
-MAX_JOBS = 8
+MAX_JOBS = 16
 ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]   # schnelle zuerst
 
 
@@ -19,6 +19,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("models", nargs="*", default=ORDER)
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--extend", action="store_true", help="Nachtrag-Gitter EXTENSIONS statt GRIDS")
     ap.add_argument("--recompute", action="store_true")
     a = ap.parse_args()
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
@@ -30,9 +31,11 @@ def main() -> None:
     X, y = feature_matrix(df), df["driver"].to_numpy()
     print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer, {len(races)} Tuning-Rennen, n_jobs={n_jobs}", flush=True)
     for name in a.models:
-        assert name in GRIDS, name
-        table = cached(RESULT_DIR / f"tuning_{name}.csv", lambda: tune(name, X, y, df, races, n_jobs=n_jobs),
-                       recompute=a.recompute)
+        assert name in (EXTENSIONS if a.extend else GRIDS), name
+        grid = EXTENSIONS[name] if a.extend else None
+        suffix = "_ext" if a.extend else ""
+        table = cached(RESULT_DIR / f"tuning_{name}{suffix}.csv",
+                       lambda: tune(name, X, y, df, races, grid=grid, n_jobs=n_jobs), recompute=a.recompute)
         print(f"\n== {name} ==\n{table.head(5).to_string()}", flush=True)
 
 

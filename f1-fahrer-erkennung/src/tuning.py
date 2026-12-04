@@ -29,6 +29,15 @@ GRIDS: dict[str, dict | list[dict]] = {
     "forest": {"max_features": ["sqrt", 0.05], "min_samples_leaf": [1, 3]},
 }
 
+# Nachtrag: Werte jenseits des Rands, wo das erste Gitter am Rand gewonnen hat.
+EXTENSIONS: dict[str, dict | list[dict]] = {
+    "logreg_l2": {"pca__n_components": [0.95, 0.99], "logisticregression__C": [0.0003, 0.001]},
+    "lda": {"pca__n_components": [0.97, 0.99], "lineardiscriminantanalysis__solver": ["svd"]},
+    "knn": {"pca__n_components": [0.8], "kneighborsclassifier__n_neighbors": [1, 3]},
+    "tree": {"max_depth": [12], "min_samples_leaf": [50, 100]},
+    "forest": {"max_features": [0.1], "min_samples_leaf": [3, 5]},
+}
+
 
 def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = SEED) -> list[str]:
     """Je Jahr höchstens per_year zufällig gewählte Rennen (fester Seed, ohne Fahrer oder Labels)."""
