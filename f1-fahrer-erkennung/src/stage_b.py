@@ -1,0 +1,97 @@
+"""Stufe B: alle Fahrer. Welcher von N Fahrern ist diese Runde gefahren?
+
+Getestet wird nur auf Rennen, die keine Tuning-Rennen sind (skip_races); im Training dürfen sie vorkommen.
+Neben der Fahrer-Genauigkeit zählt die Team-Genauigkeit: Stimmt wenigstens das Team des vorhergesagten
+Fahrers (in diesem Rennen)? Der Abstand zwischen beiden zeigt, wie viel das Modell nur am Auto erkennt.
+"""
+from dataclasses import dataclass
+from typing import Iterable, Iterator, Literal
+
+import numpy as np
+import pandas as pd
+from sklearn.base import BaseEstimator
+from sklearn.model_selection import GroupKFold
+
+from src.config import MIN_LAPS_PER_DRIVER
+from src.dataset import eligible_drivers, feature_matrix, nuisance_matrix
+from src.evaluate import chance_level, evaluate_splits
+from src.splits import assert_no_leak
+
+Split = Literal["loro", "group10", "season"]
+Use = Literal["telemetry", "nuisance"]
+TEST_YEAR = 2025
+
+
+@dataclass
+class StageBResult:
+    model: str
+    split: str
+    use: str
+    accuracy: float
+    top3: float
+    team_accuracy: float
+    chance: float
+    n_classes: int
+    n_skipped: int
+    confusion: pd.DataFrame       # Zeilen wahrer Fahrer, Spalten vorhergesagter Fahrer (Anzahl Runden)
+    predictions: pd.DataFrame     # je gewertete Testrunde: race_id, year, team, driver, pred, in_top3
+
+
+def stage_b_splits(df: pd.DataFrame, split: Split, skip_races: Iterable[str] = ()
+                   ) -> Iterator[tuple[np.ndarray, np.ndarray]]:
+    """Folds über positionelle Indizes; Rennen aus skip_races sind nie im Test."""
+    races = df["race_id"].to_numpy()
+    skip = set(skip_races)
+    testable = np.array(sorted(set(races) - skip))
+    if split == "loro":
+        folds = ((np.flatnonzero(races != r), np.flatnonzero(races == r)) for r in testable)
+    elif split == "group10":
+        idx = np.flatnonzero(np.isin(races, testable))
+        gkf = GroupKFold(n_splits=min(10, len(testable)))
+        folds = ((np.setdiff1d(np.arange(len(df)), idx[te]), idx[te])
+                 for _, te in gkf.split(idx, groups=races[idx]))
+    elif split == "season":
+        years = df["year"].to_numpy()
+        folds = iter([(np.flatnonzero(years < TEST_YEAR),
+                       np.flatnonzero((years == TEST_YEAR) & np.isin(races, testable)))])
+    else:
+        raise ValueError(split)
+    for train, test in folds:
+        assert_no_leak(df, train, test)
+        yield train, test
+
+
+def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split, use: Use = "telemetry",
+                min_laps: int = MIN_LAPS_PER_DRIVER, channels: tuple[str, ...] | None = None,
+                skip_races: Iterable[str] = (), n_jobs: int = 1) -> dict[str, StageBResult]:
+    """Alle Modelle auf den eligible_drivers bewerten. use="nuisance" nutzt nur die Kontrollmerkmale."""
+    df = df[df["driver"].isin(eligible_drivers(df, min_laps))].reset_index(drop=True)
+    X = feature_matrix(df, channels) if use == "telemetry" else nuisance_matrix(df)
+    y = df["driver"].to_numpy()
+    folds = list(stage_b_splits(df, split, skip_races))
+    team_in_race = df.groupby(["race_id", "driver"])["team"].first().to_dict()
+    usual_team = df.groupby("driver")["team"].agg(lambda t: t.mode().iloc[0]).to_dict()
+
+    out = {}
+    for name, model in models.items():
+        r = evaluate_splits(model, X, y, folds, n_jobs=n_jobs)
+        rows = df.iloc[r.test_index]
+        pred_team = [team_in_race.get((race, p), usual_team[p]) for race, p in zip(rows["race_id"], r.y_pred)]
+        top3 = r.classes[np.argsort(-r.proba, axis=1)[:, :3]]
+        predictions = pd.DataFrame({"race_id": rows["race_id"].to_numpy(), "year": rows["year"].to_numpy(),
+                                    "team": rows["team"].to_numpy(), "driver": r.y_true, "pred": r.y_pred,
+                                    "in_top3": [t in row for t, row in zip(r.y_true, top3)]})
+        train_classes = np.unique(np.concatenate([y[tr] for tr, _ in folds]))
+        out[name] = StageBResult(
+            model=name, split=split, use=use, accuracy=r.accuracy, top3=r.top3,
+            team_accuracy=float(np.mean(rows["team"].to_numpy() == np.array(pred_team))),
+            chance=chance_level(r.y_true), n_classes=len(train_classes), n_skipped=r.n_skipped,
+            confusion=pd.crosstab(pd.Series(r.y_true, name="driver"), pd.Series(r.y_pred, name="pred")),
+            predictions=predictions)
+    return out
+
+
+def results_table(results: dict[str, StageBResult]) -> pd.DataFrame:
+    """Eine Zeile je Ergebnis, ohne Konfusionsmatrix und Vorhersagen."""
+    keep = ["model", "split", "use", "accuracy", "top3", "team_accuracy", "chance", "n_classes", "n_skipped"]
+    return pd.DataFrame([{k: getattr(r, k) for k in keep} for r in results.values()])

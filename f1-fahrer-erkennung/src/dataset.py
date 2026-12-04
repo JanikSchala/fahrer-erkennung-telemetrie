@@ -86,9 +86,15 @@ def eligible_drivers(df: pd.DataFrame, min_laps: int = MIN_LAPS_PER_DRIVER,
     return sorted(p.loc[(p["laps"] >= min_laps) & (p["seasons"] >= min_seasons), "driver"])
 
 
-def feature_matrix(df: pd.DataFrame) -> np.ndarray:
-    """Die Telemetrie-Merkmale (feature_columns) als float-Matrix (Runden x 1605 beim vollen Raster)."""
-    return df[feature_columns(grid_of(df))].to_numpy(dtype=float)
+def feature_matrix(df: pd.DataFrame, channels: tuple[str, ...] | None = None) -> np.ndarray:
+    """Die Telemetrie-Merkmale als float-Matrix (Runden x 1605 beim vollen Raster).
+
+    channels wählt Kanäle aus, z. B. ("speed", "throttle"); dann nur deren Rasterpunkte, ohne Skalare.
+    """
+    if channels is None:
+        return df[feature_columns(grid_of(df))].to_numpy(dtype=float)
+    grid = grid_of(df)
+    return df[[f"{ch}_{i:03d}" for ch in channels for i in range(grid)]].to_numpy(dtype=float)
 
 
 def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
@@ -168,9 +174,40 @@ def drop_misaligned_laps(df: pd.DataFrame, min_corr: float = 0.9) -> pd.DataFram
     return out[keep].reset_index(drop=True)
 
 
-def prepare(df: pd.DataFrame, fuel_trend: bool = True) -> pd.DataFrame:
+def align_laps(df: pd.DataFrame, max_shift: int = 3) -> pd.DataFrame:
+    """Jede Runde global um höchstens max_shift Rasterpunkte verschieben, sodass ihr Geschwindigkeitsprofil
+    am besten zum Rennmittel passt (Korrelation). Alle Kanäle werden gleich verschoben; die Runde ist ein
+    Kreis, deshalb wird zyklisch verschoben. Nutzt nur das Rennen, nie den Fahrer. Spalte align_shift."""
+    out = df.copy()
+    grid = grid_of(df)
+    speed = df[[f"speed_{i:03d}" for i in range(grid)]].to_numpy(dtype=float)
+    shifts = np.zeros(len(df), dtype=int)
+    candidates = np.arange(-max_shift, max_shift + 1)
+    for idx in df.groupby("race_id").indices.values():
+        ref = speed[idx].mean(axis=0)
+        ref = (ref - ref.mean()) / ref.std()
+        scores = []
+        for s in candidates:
+            lap = np.roll(speed[idx], s, axis=1)
+            lap = (lap - lap.mean(axis=1, keepdims=True)) / lap.std(axis=1, keepdims=True)
+            scores.append(lap @ ref)
+        shifts[idx] = candidates[np.argmax(np.array(scores), axis=0)]
+    for ch in CHANNELS:
+        cols = [f"{ch}_{i:03d}" for i in range(grid)]
+        vals = df[cols].to_numpy(dtype=float)
+        for s in np.unique(shifts[shifts != 0]):
+            rows = shifts == s
+            vals[rows] = np.roll(vals[rows], s, axis=1)
+        out[cols] = vals
+    out["align_shift"] = shifts
+    return out
+
+
+def prepare(df: pd.DataFrame, fuel_trend: bool = True, align: bool = False) -> pd.DataFrame:
     """Gesamte Aufbereitung: Sensorausfälle und schlecht ausgerichtete Runden entfernen,
     Gas je Runde normieren, Streckeneffekt abziehen (mit fuel_trend auch den Kraftstoff-Trend
     über die Rundennummer, sonst nur das Rennmittel)."""
     clean = normalize_throttle(drop_misaligned_laps(drop_broken_laps(df)))
+    if align:                                         # Variante: Runden auf das Rennmittel ausrichten
+        clean = align_laps(clean)
     return subtract_race_trend(clean) if fuel_trend else subtract_race_mean(clean)

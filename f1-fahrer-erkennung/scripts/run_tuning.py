@@ -7,9 +7,9 @@ import argparse
 import warnings
 
 from src.config import RESULT_DIR
-from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
+from src.dataset import eligible_drivers, feature_matrix, load_features, nuisance_matrix, prepare
 from src.results import cached
-from src.tuning import EXTENSIONS, GRIDS, pick_tuning_races, tune
+from src.tuning import EXTENSIONS, GRIDS, NUISANCE_GRIDS, pick_tuning_races, tune
 
 MAX_JOBS = 16
 ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]   # schnelle zuerst
@@ -19,6 +19,7 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("models", nargs="*", default=ORDER)
     ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--nuisance", action="store_true", help="Kontrollmodell: NUISANCE_GRIDS auf nuisance_matrix")
     ap.add_argument("--extend", action="store_true", help="Nachtrag-Gitter EXTENSIONS statt GRIDS")
     ap.add_argument("--recompute", action="store_true")
     a = ap.parse_args()
@@ -28,13 +29,17 @@ def main() -> None:
     df = prepare(load_features())
     df = df[df["driver"].isin(eligible_drivers(df))].reset_index(drop=True)
     races = pick_tuning_races(df)
-    X, y = feature_matrix(df), df["driver"].to_numpy()
+    X = nuisance_matrix(df) if a.nuisance else feature_matrix(df)
+    y = df["driver"].to_numpy()
     print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer, {len(races)} Tuning-Rennen, n_jobs={n_jobs}", flush=True)
-    for name in a.models:
-        assert name in (EXTENSIONS if a.extend else GRIDS), name
-        grid = EXTENSIONS[name] if a.extend else None
+    names = list(NUISANCE_GRIDS) if a.nuisance else a.models
+    for name in names:
+        grids = NUISANCE_GRIDS if a.nuisance else EXTENSIONS if a.extend else GRIDS
+        assert name in grids, name
+        grid = grids[name] if (a.nuisance or a.extend) else None
+        prefix = "tuning_nuisance_" if a.nuisance else "tuning_"
         suffix = "_ext" if a.extend else ""
-        table = cached(RESULT_DIR / f"tuning_{name}{suffix}.csv",
+        table = cached(RESULT_DIR / f"{prefix}{name}{suffix}.csv",
                        lambda: tune(name, X, y, df, races, grid=grid, n_jobs=n_jobs), recompute=a.recompute)
         print(f"\n== {name} ==\n{table.head(5).to_string()}", flush=True)
 

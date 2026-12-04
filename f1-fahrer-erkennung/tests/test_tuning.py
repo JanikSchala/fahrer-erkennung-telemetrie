@@ -123,3 +123,11 @@ def test_stage_a_extensions_name_existing_parameters():
         for name, grid in grids.items():
             for g in (grid if isinstance(grid, list) else [grid]):
                 assert all(k in models[name].get_params() for k in g), (mode, name)
+
+
+def test_nuisance_grids_name_existing_parameters():
+    from src.tuning import NUISANCE_GRIDS
+    models = make_models()
+    assert set(NUISANCE_GRIDS) == {"forest", "logreg_l2"}
+    for name, g in NUISANCE_GRIDS.items():
+        assert all(k in models[name].get_params() for k in g), name

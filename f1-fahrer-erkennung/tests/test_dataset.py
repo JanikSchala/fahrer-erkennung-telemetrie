@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.config import GRID, META_COLUMNS, feature_columns
+from src.config import GRID, META_COLUMNS, SCALARS as SCALAR_COLS, feature_columns
 from src.dataset import (dataset_report, eligible_drivers, load_features, nuisance_matrix,
                          subtract_race_mean)
 from tests.synthetic import make_synthetic
@@ -208,3 +208,31 @@ def test_prepare_uses_trend_by_default():
     col = "speed_010"
     for _, g in p.groupby("race_id"):
         assert abs(np.corrcoef(g["lap_number"], g[col])[0, 1]) < 1e-6
+
+
+def test_align_laps_undoes_small_shift_in_all_channels():
+    from src.dataset import align_laps
+    df = _with_speed_profile(make_synthetic())
+    chans = {ch: [f"{ch}_{i:03d}" for i in range(GRID)] for ch in ("speed", "gear")}
+    orig = {ch: df.loc[7, c].to_numpy(dtype=float) for ch, c in chans.items()}
+    for ch, c in chans.items():
+        df.loc[7, c] = np.roll(orig[ch], 2)                       # um 2 Punkte versetzt
+    out = align_laps(df, max_shift=3)
+    assert out.loc[7, "align_shift"] == -2
+    for ch, c in chans.items():
+        assert np.allclose(out.loc[7, c].to_numpy(dtype=float), orig[ch])
+    assert (out.drop(index=7)["align_shift"].abs() <= 3).all()
+    assert out[list(SCALAR_COLS)].equals(df[list(SCALAR_COLS)])
+
+
+def test_align_laps_ignores_driver_labels():
+    from src.dataset import align_laps
+    df = _with_speed_profile(make_synthetic())
+    shuffled = df.assign(driver=np.random.default_rng(3).permutation(df["driver"].to_numpy()))
+    assert align_laps(df)["align_shift"].equals(align_laps(shuffled)["align_shift"])
+
+
+def test_prepare_with_align_adds_shift_column():
+    from src.dataset import prepare
+    df = _with_speed_profile(make_synthetic())
+    assert "align_shift" in prepare(df, align=True) and "align_shift" not in prepare(df)

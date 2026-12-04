@@ -82,6 +82,12 @@ def stage_a_grid(name: str, mode: str) -> dict | list[dict]:
     """Gitter für Stufe A, mit den Ausnahmen je Modus."""
     return STAGE_A_OVERRIDES.get(mode, {}).get(name, STAGE_A_GRIDS[name])
 
+# Kontrollmodell (16 Kontrollmerkmale statt 1605 Telemetrie-Merkmale): eigene Einstellungen, damit es fair ist.
+NUISANCE_GRIDS: dict[str, dict] = {
+    "forest": {"max_features": ["sqrt", 0.5, 1.0], "min_samples_leaf": [1, 5, 20, 50]},
+    "logreg_l2": {"pca__n_components": [0.99], "logisticregression__C": [0.01, 0.1, 1, 10]},
+}
+
 
 def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = SEED) -> list[str]:
     """Je Jahr höchstens per_year zufällig gewählte Rennen (fester Seed, ohne Fahrer oder Labels)."""
