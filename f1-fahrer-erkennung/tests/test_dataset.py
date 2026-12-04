@@ -167,3 +167,44 @@ def test_nuisance_matrix_same_columns_for_any_subset():
     full, sub = nuisance_matrix(df), nuisance_matrix(df.iloc[20:])          # sub ohne INTERMEDIATE
     assert full.shape[1] == sub.shape[1]
     assert np.allclose(full[20:, :6], sub[:, :6])                          # One-Hot identisch
+
+
+def _with_fuel_trend(df, slope=0.05):
+    """Jedes Merkmal steigt linear mit der Rundennummer (Kraftstoff), dazu ein fester Versatz je Fahrer."""
+    df = df.copy()
+    cols = feature_columns()
+    offset = df["driver"].map({"AAA": 1.0, "BBB": -1.0, "CCC": 0.5, "DDD": -0.5}).to_numpy()
+    rng = np.random.default_rng(4)
+    df[cols] = (slope * df["lap_number"].to_numpy()[:, None] + offset[:, None]
+                + rng.normal(scale=0.1, size=(len(df), len(cols))))
+    return df
+
+
+def test_subtract_race_trend_removes_lap_trend_keeps_driver():
+    from src.dataset import subtract_race_trend
+    df = _with_fuel_trend(make_synthetic())
+    out = subtract_race_trend(df)
+    col = feature_columns()[0]
+    for _, g in out.groupby("race_id"):
+        assert abs(g[col].mean()) < 1e-9                                   # Rennmittel ist weg
+        assert abs(np.corrcoef(g["lap_number"], g[col])[0, 1]) < 1e-6      # Trend über die Runden ist weg
+    means = out.groupby("driver")[col].mean()
+    assert means["AAA"] - means["BBB"] == pytest.approx(2.0, abs=0.1)     # Fahrerunterschied bleibt
+
+
+def test_subtract_race_trend_ignores_driver_labels():
+    from src.dataset import subtract_race_trend
+    df = _with_fuel_trend(make_synthetic())
+    shuffled = df.assign(driver=np.random.default_rng(5).permutation(df["driver"].to_numpy()))
+    cols = feature_columns()
+    assert np.allclose(subtract_race_trend(df)[cols], subtract_race_trend(shuffled)[cols])
+
+
+def test_prepare_uses_trend_by_default():
+    from src.dataset import prepare, subtract_race_trend
+    df = _with_speed_profile(_with_fuel_trend(make_synthetic()))
+    df["brk_mean"], df["gear_changes"] = 0.15, 40.0
+    p = prepare(df)
+    col = "speed_010"
+    for _, g in p.groupby("race_id"):
+        assert abs(np.corrcoef(g["lap_number"], g[col])[0, 1]) < 1e-6

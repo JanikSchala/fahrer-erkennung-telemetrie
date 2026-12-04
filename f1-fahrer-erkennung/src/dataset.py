@@ -53,6 +53,25 @@ def subtract_race_mean(df: pd.DataFrame) -> pd.DataFrame:
     return out
 
 
+def subtract_race_trend(df: pd.DataFrame) -> pd.DataFrame:
+    """Pro Rennen eine Gerade über die Rundennummer abziehen: Rennmittel plus Kraftstoff-Trend.
+
+    Für jedes Rennen und jedes Merkmal wird merkmal = a + b * rundennummer nach kleinsten Quadraten
+    angepasst und abgezogen. Wie beim Rennmittel fließt nur das Rennen ein, nie der Fahrer.
+    """
+    out = df.copy()
+    cols = feature_columns(grid_of(df))
+    y = out[cols].to_numpy(dtype=float)
+    lap = out["lap_number"].to_numpy(dtype=float)
+    res = np.empty_like(y)
+    for idx in out.groupby("race_id").indices.values():
+        x = np.column_stack([np.ones(len(idx)), lap[idx]])
+        beta, *_ = np.linalg.lstsq(x, y[idx], rcond=None)
+        res[idx] = y[idx] - x @ beta
+    out[cols] = res
+    return out
+
+
 def _per_driver(df: pd.DataFrame) -> pd.DataFrame:
     return (df.groupby("driver")
               .agg(laps=("race_id", "size"), seasons=("year", "nunique"), races=("race_id", "nunique"),
@@ -149,7 +168,9 @@ def drop_misaligned_laps(df: pd.DataFrame, min_corr: float = 0.9) -> pd.DataFram
     return out[keep].reset_index(drop=True)
 
 
-def prepare(df: pd.DataFrame) -> pd.DataFrame:
+def prepare(df: pd.DataFrame, fuel_trend: bool = True) -> pd.DataFrame:
     """Gesamte Aufbereitung: Sensorausfälle und schlecht ausgerichtete Runden entfernen,
-    Gas je Runde normieren, Streckeneffekt abziehen."""
-    return subtract_race_mean(normalize_throttle(drop_misaligned_laps(drop_broken_laps(df))))
+    Gas je Runde normieren, Streckeneffekt abziehen (mit fuel_trend auch den Kraftstoff-Trend
+    über die Rundennummer, sonst nur das Rennmittel)."""
+    clean = normalize_throttle(drop_misaligned_laps(drop_broken_laps(df)))
+    return subtract_race_trend(clean) if fuel_trend else subtract_race_mean(clean)
