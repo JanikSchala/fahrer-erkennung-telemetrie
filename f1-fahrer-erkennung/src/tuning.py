@@ -54,6 +54,16 @@ STAGE_A_GRIDS: dict[str, dict | list[dict]] = {
     "forest": {"max_features": ["sqrt", 0.05, 0.2], "min_samples_leaf": [1, 3, 5]},
 }
 
+# In der Rennhälfte hat ein Duell mindestens 8 Trainingsrunden (min_laps 8 je Fahrer, halbiert).
+STAGE_A_OVERRIDES: dict[str, dict] = {
+    "same_race_halves": {"knn": {"pca__n_components": [0.8, 0.95], "kneighborsclassifier__n_neighbors": [3, 5, 7]}},
+}
+
+
+def stage_a_grid(name: str, mode: str) -> dict | list[dict]:
+    """Gitter für Stufe A, mit den Ausnahmen je Modus."""
+    return STAGE_A_OVERRIDES.get(mode, {}).get(name, STAGE_A_GRIDS[name])
+
 
 def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = SEED) -> list[str]:
     """Je Jahr höchstens per_year zufällig gewählte Rennen (fester Seed, ohne Fahrer oder Labels)."""
@@ -142,7 +152,7 @@ def tune_stage_a(name: str, df: pd.DataFrame, tuning_races: list[str], mode: str
                  grid: dict | list[dict] | None = None, n_jobs: int = 1) -> pd.DataFrame:
     """Jede Einstellung auf den Duellen der Tuning-Rennen bewerten (mittlere Genauigkeit), beste zuerst."""
     rows = []
-    for params in ParameterGrid(STAGE_A_GRIDS[name] if grid is None else grid):
+    for params in ParameterGrid(stage_a_grid(name, mode) if grid is None else grid):
         t0 = time.perf_counter()
         model = make_models()[name].set_params(**params)
         table = run_stage_a(df, {name: model}, mode, test_races=tuning_races, n_jobs=n_jobs)

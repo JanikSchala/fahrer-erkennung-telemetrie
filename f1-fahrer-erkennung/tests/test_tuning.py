@@ -107,3 +107,10 @@ def test_tuned_models_apply_settings_from_prefix(tmp_path):
     def flat(m):
         return {k: v for k, v in m.get_params().items() if "__" in k}
     assert flat(models["lda"]) == flat(make_models()["lda"])              # ohne Datei: Standard
+
+
+def test_stage_a_grid_for_halves_keeps_knn_small():
+    from src.tuning import stage_a_grid
+    ks = stage_a_grid("knn", "same_race_halves")["kneighborsclassifier__n_neighbors"]
+    assert max(ks) <= 7                                       # 8 Trainingsrunden sind das Minimum
+    assert stage_a_grid("lda", "loro") == stage_a_grid("lda", "same_race_halves")

@@ -12,7 +12,7 @@ from src.config import RESULT_DIR
 from src.dataset import eligible_drivers, load_features, prepare
 from src.results import cached
 from src.stage_a import run_stage_a, summarize_stage_a
-from src.tuning import pick_tuning_races, tuned_models
+from src.tuning import STAGE_A_GRIDS, pick_tuning_races, tuned_models
 
 MAX_JOBS = 48
 
@@ -29,6 +29,9 @@ def main() -> None:
     tuning_races = pick_tuning_races(df[df["driver"].isin(eligible_drivers(df))])
     print(f"{len(df)} Runden, Tuning-Rennen ausgenommen: {len(tuning_races)}, n_jobs={n_jobs}", flush=True)
     for mode in ("same_race_halves", "loro"):
+        missing = [n for n in STAGE_A_GRIDS if not (RESULT_DIR / f"tuning_stage_a_{mode}_{n}.csv").exists()]
+        if missing:                                    # sonst stille Rückkehr zu den Stufe-B-Einstellungen
+            raise SystemExit(f"Tuning fehlt für {mode}: {missing} (scripts/run_tuning_stage_a.py)")
         t0 = time.perf_counter()
         table = cached(RESULT_DIR / f"stage_a_{mode}.csv",
                        lambda: run_stage_a(df, tuned_models(f"tuning_stage_a_{mode}_", score="mean_acc"), mode,

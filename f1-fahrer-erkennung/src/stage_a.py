@@ -60,12 +60,18 @@ def _split(duel: Duel, races: np.ndarray, drivers: np.ndarray, laps: np.ndarray,
 def _fit_duel(models: dict[str, BaseEstimator], X_tr, y_tr, X_te, y_te, driver_b: str) -> list[dict]:
     rows = []
     for name, model in models.items():
-        with warnings.catch_warnings():          # Worker-Prozesse erben keine Warnfilter
-            warnings.simplefilter("ignore", ConvergenceWarning)
-            m = clone(model).fit(X_tr, y_tr)
-        proba_b = m.predict_proba(X_te)[:, list(m.classes_).index(driver_b)]
+        try:
+            with warnings.catch_warnings():          # Worker-Prozesse erben keine Warnfilter
+                warnings.simplefilter("ignore", ConvergenceWarning)
+                m = clone(model).fit(X_tr, y_tr)
+            proba_b = m.predict_proba(X_te)[:, list(m.classes_).index(driver_b)]
+            pred = m.predict(X_te)
+        except ValueError as e:                      # z. B. mehr Nachbarn als Trainingsrunden
+            rows.append({"model": name, "accuracy": np.nan, "auc": np.nan, "n_test": len(y_te),
+                         "status": f"Fehler: {str(e)[:80]}"})
+            continue
         auc = roc_auc_score(y_te == driver_b, proba_b) if len(np.unique(y_te)) == 2 else np.nan
-        rows.append({"model": name, "accuracy": float(np.mean(m.predict(X_te) == y_te)), "auc": auc,
+        rows.append({"model": name, "accuracy": float(np.mean(pred == y_te)), "auc": auc,
                      "n_test": len(y_te), "status": "ok"})
     return rows
 

@@ -67,3 +67,14 @@ def test_test_races_restricts_duels():
     table = run_stage_a(df, _l2(), "loro", test_races=["2022-01", "2023-02"])
     assert set(table["race_id"]) == {"2022-01", "2023-02"}
     assert (table["status"] == "ok").all()
+
+
+def test_failing_model_is_recorded_not_raised():
+    from sklearn.neighbors import KNeighborsClassifier
+    df = subtract_race_mean(make_synthetic(driver_signal=2.0))
+    models = {**_l2(), "knn_big": KNeighborsClassifier(n_neighbors=50)}   # mehr Nachbarn als Trainingsrunden
+    table = run_stage_a(df, models, "same_race_halves")
+    bad = table[table["model"] == "knn_big"]
+    assert bad["accuracy"].isna().all() and bad["status"].str.startswith("Fehler").all()
+    assert (table.loc[table["model"] == "logreg_l2", "status"] == "ok").all()
+    assert "knn_big" not in summarize_stage_a(table, "same_race_halves").index
