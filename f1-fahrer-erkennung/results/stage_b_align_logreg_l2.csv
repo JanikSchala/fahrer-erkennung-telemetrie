@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+logreg_l2,group10,telemetry,0.4476602552448824,0.7172308475439043,0.5931352943315275,0.043478260869565216,23,0,align,24.30772522499319

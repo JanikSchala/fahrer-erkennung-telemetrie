@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+forest,loro,nuisance,0.11802348834672581,0.28553248736501474,0.19921463113114932,0.043478260869565216,23,0,loro_nuisance,19.223565408028662

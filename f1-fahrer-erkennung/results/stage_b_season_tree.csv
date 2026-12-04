@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+tree,season,telemetry,0.16109085143491358,0.35373394640875216,0.29538607895988583,0.058823529411764705,23,0,season,30.19626807596069

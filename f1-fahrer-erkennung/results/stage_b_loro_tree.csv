@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+tree,loro,telemetry,0.227102497909319,0.4681307493727957,0.3561066065520125,0.043478260869565216,23,0,loro,49.11682063603075

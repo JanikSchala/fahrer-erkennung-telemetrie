@@ -1,0 +1,2 @@
+model,split,accuracy,top3,tag
+logreg_l2,shuffle,0.691686460807601,0.8997624703087886,shuffle

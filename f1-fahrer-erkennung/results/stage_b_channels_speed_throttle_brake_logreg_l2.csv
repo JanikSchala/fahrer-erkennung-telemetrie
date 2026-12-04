@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+logreg_l2,group10,telemetry,0.2639712031414755,0.501108969930553,0.36628731411118787,0.043478260869565216,23,0,channels_speed_throttle_brake,13.682986386993434

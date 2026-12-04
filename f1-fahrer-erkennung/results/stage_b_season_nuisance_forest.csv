@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+forest,season,nuisance,0.08815601712383067,0.2226097986364357,0.1650547011257333,0.058823529411764705,23,0,season_nuisance,12.571140624990221

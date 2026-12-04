@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+lda,group10,telemetry,0.42402646983965386,0.6963240373777406,0.565283787223212,0.043478260869565216,23,0,fuel_none,18.4591189220082

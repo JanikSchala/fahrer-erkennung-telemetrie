@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+logreg_l2,loro,nuisance,0.10878813220375959,0.27855143075300876,0.18416172781151147,0.043478260869565216,23,0,loro_nuisance,3.660161526990123

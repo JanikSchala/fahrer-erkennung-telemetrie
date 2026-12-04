@@ -1,0 +1,2 @@
+model,split,use,accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+logreg_l2,season,nuisance,0.09513239257967337,0.20041224036784525,0.16759156492785793,0.058823529411764705,23,0,season_nuisance,1.1368507830193266
