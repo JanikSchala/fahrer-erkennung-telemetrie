@@ -1,0 +1,42 @@
+"""Stufe A auf dem Server rechnen. Aufruf: python -m scripts.run_stage_a [--n-jobs 16]
+
+Schreibt results/stage_a_<mode>.csv für beide Modi (vorhandene Dateien bleiben, --recompute erzwingt).
+Tuning-Rennen sind nie Testrennen (dieselbe Wahl wie in scripts/run_tuning.py). Die Modelle nutzen die
+Einstellungen aus results/tuning_stage_a_<mode>_*.csv (scripts/run_tuning_stage_a.py).
+"""
+import argparse
+import time
+import warnings
+
+from src.config import RESULT_DIR
+from src.dataset import eligible_drivers, load_features, prepare
+from src.results import cached
+from src.stage_a import run_stage_a, summarize_stage_a
+from src.tuning import pick_tuning_races, tuned_models
+
+MAX_JOBS = 48
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n-jobs", type=int, default=8)
+    ap.add_argument("--recompute", action="store_true")
+    a = ap.parse_args()
+    n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
+    warnings.filterwarnings("ignore")
+
+    df = prepare(load_features())
+    tuning_races = pick_tuning_races(df[df["driver"].isin(eligible_drivers(df))])
+    print(f"{len(df)} Runden, Tuning-Rennen ausgenommen: {len(tuning_races)}, n_jobs={n_jobs}", flush=True)
+    for mode in ("same_race_halves", "loro"):
+        t0 = time.perf_counter()
+        table = cached(RESULT_DIR / f"stage_a_{mode}.csv",
+                       lambda: run_stage_a(df, tuned_models(f"tuning_stage_a_{mode}_", score="mean_acc"), mode,
+                                           skip_races=tuning_races, n_jobs=n_jobs),
+                       recompute=a.recompute)
+        print(f"\n== {mode} ({time.perf_counter() - t0:.0f} s) ==\n"
+              f"{summarize_stage_a(table, mode).round(3).to_string()}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

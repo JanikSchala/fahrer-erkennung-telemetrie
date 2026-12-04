@@ -18,6 +18,7 @@ from src.config import RESULT_DIR, SEED
 from src.evaluate import evaluate_splits
 from src.models import make_models
 from src.splits import assert_no_leak
+from src.stage_a import run_stage_a, summarize_stage_a
 
 # Namen wie in make_models: make_pipeline benennt die Schritte nach der Klasse in Kleinbuchstaben.
 GRIDS: dict[str, dict | list[dict]] = {
@@ -38,6 +39,19 @@ EXTENSIONS: dict[str, dict | list[dict]] = {
     "knn": {"pca__n_components": [0.8], "kneighborsclassifier__n_neighbors": [1, 3]},
     "tree": {"max_depth": [12], "min_samples_leaf": [50, 100]},
     "forest": {"max_features": [0.1], "min_samples_leaf": [3, 5]},
+}
+
+# Stufe A: binäre Duelle mit wenigen Runden (Rennhälfte etwa 22, LORO etwa 700). Deshalb schwächere
+# Regularisierung und kleinere Bäume als in Stufe B; max_iter höher, damit saga konvergiert.
+STAGE_A_GRIDS: dict[str, dict | list[dict]] = {
+    "logreg_l2": {"pca__n_components": [0.8, 0.9, 0.95, 0.99], "logisticregression__C": [0.001, 0.01, 0.1, 1, 10]},
+    "logreg_l1": {"logisticregression__C": [0.03, 0.1, 0.3, 1, 3, 10], "logisticregression__max_iter": [2000]},
+    "lda": [{"pca__n_components": [0.5, 0.8, 0.9, 0.95, 0.99], "lineardiscriminantanalysis__solver": ["svd"]},
+            {"pca__n_components": [0.5, 0.8, 0.9, 0.95, 0.99], "lineardiscriminantanalysis__solver": ["lsqr"],
+             "lineardiscriminantanalysis__shrinkage": ["auto"]}],
+    "knn": {"pca__n_components": [0.8, 0.95], "kneighborsclassifier__n_neighbors": [3, 5, 9, 15]},
+    "tree": {"max_depth": [2, 4, 8, 16], "min_samples_leaf": [1, 3, 5, 10, 20]},
+    "forest": {"max_features": ["sqrt", 0.05, 0.2], "min_samples_leaf": [1, 3, 5]},
 }
 
 
@@ -98,15 +112,42 @@ def _coerce(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def best_settings(name: str, result_dir: Path = RESULT_DIR) -> dict:
+def best_settings(name: str, result_dir: Path = RESULT_DIR, prefix: str = "tuning_",
+                  score: str = "accuracy") -> dict:
     """Beste Einstellung aus tuning_<name>.csv und dem Nachtrag tuning_<name>_ext.csv.
 
     KNN mit k=1 zählt nicht: ein einzelner Nachbar gibt nur Wahrscheinlichkeiten 0 oder 1, also keine
     Rangfolge (Top-3 fällt auf 43 %), und reagiert auf jede verrauschte Runde.
     """
-    files = [Path(result_dir) / f"tuning_{name}{s}.csv" for s in ("", "_ext")]
+    files = [Path(result_dir) / f"{prefix}{name}{s}.csv" for s in ("", "_ext")]
     table = pd.concat([pd.read_csv(f) for f in files if f.exists()], ignore_index=True)
     if "kneighborsclassifier__n_neighbors" in table:
         table = table[table["kneighborsclassifier__n_neighbors"] != 1]
-    best = table.sort_values("accuracy", ascending=False, kind="stable").iloc[0]
-    return {k: _coerce(v) for k, v in best.drop(["accuracy", "top3", "seconds"]).items() if not pd.isna(v)}
+    best = table.sort_values(score, ascending=False, kind="stable").iloc[0]
+    meta = {"accuracy", "top3", "seconds", "n_duels", "n_skipped", "mean_acc", "median_acc",
+            "share_above_0_6", "mean_auc", "chance", "mode"}
+    return {k: _coerce(v) for k, v in best.items() if k not in meta and not pd.isna(v)}
+
+
+def tuned_models(prefix: str, result_dir: Path = RESULT_DIR, score: str = "accuracy", n_jobs: int = 1) -> dict:
+    """make_models() mit den besten Einstellungen aus {prefix}<modell>.csv; ohne Datei bleibt der Standard."""
+    models = make_models(n_jobs=n_jobs)
+    for name, model in models.items():
+        if (Path(result_dir) / f"{prefix}{name}.csv").exists():
+            model.set_params(**best_settings(name, result_dir, prefix, score))
+    return models
+
+
+def tune_stage_a(name: str, df: pd.DataFrame, tuning_races: list[str], mode: str,
+                 grid: dict | list[dict] | None = None, n_jobs: int = 1) -> pd.DataFrame:
+    """Jede Einstellung auf den Duellen der Tuning-Rennen bewerten (mittlere Genauigkeit), beste zuerst."""
+    rows = []
+    for params in ParameterGrid(STAGE_A_GRIDS[name] if grid is None else grid):
+        t0 = time.perf_counter()
+        model = make_models()[name].set_params(**params)
+        table = run_stage_a(df, {name: model}, mode, test_races=tuning_races, n_jobs=n_jobs)
+        s = summarize_stage_a(table, mode)
+        rec = s.loc[name] if name in s.index else pd.Series({"n_duels": 0, "mean_acc": np.nan, "mean_auc": np.nan})
+        rows.append({**params, "mean_acc": rec["mean_acc"], "mean_auc": rec["mean_auc"],
+                     "n_duels": int(rec["n_duels"]), "seconds": time.perf_counter() - t0})
+    return pd.DataFrame(rows).sort_values("mean_acc", ascending=False, kind="stable").reset_index(drop=True)

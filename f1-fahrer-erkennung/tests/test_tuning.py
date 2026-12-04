@@ -78,3 +78,32 @@ def test_models_use_best_tuning_settings():
         params = models[name].get_params()
         for key, value in best_settings(name).items():
             assert params[key] == value, (name, key, params[key], value)
+
+
+def test_tune_stage_a_scores_only_tuning_races():
+    from src.dataset import subtract_race_mean
+    from src.tuning import STAGE_A_GRIDS, tune_stage_a
+    df = subtract_race_mean(make_synthetic(driver_signal=2.0))
+    grid = {"kneighborsclassifier__n_neighbors": [3, 5]}
+    table = tune_stage_a("knn", df, ["2022-01", "2023-01"], "same_race_halves", grid=grid)
+    assert len(table) == 2 and table["mean_acc"].is_monotonic_decreasing
+    assert {"kneighborsclassifier__n_neighbors", "mean_acc", "mean_auc", "n_duels", "seconds"} <= set(table.columns)
+    assert (table["n_duels"] == 4).all()                     # 2 Rennen x 2 Teams
+    models = make_models()
+    for name, g in STAGE_A_GRIDS.items():
+        for gg in (g if isinstance(g, list) else [g]):
+            assert all(k in models[name].get_params() for k in gg), name
+
+
+def test_tuned_models_apply_settings_from_prefix(tmp_path):
+    import pandas as pd
+    from src.tuning import best_settings, tuned_models
+    pd.DataFrame({"max_depth": [4, 8], "min_samples_leaf": [3, 1], "mean_acc": [0.7, 0.6], "mean_auc": [0, 0],
+                  "n_duels": [1, 1], "seconds": [1, 1]}).to_csv(tmp_path / "tuning_stage_a_loro_tree.csv", index=False)
+    assert best_settings("tree", tmp_path, prefix="tuning_stage_a_loro_", score="mean_acc") == {
+        "max_depth": 4, "min_samples_leaf": 3}
+    models = tuned_models("tuning_stage_a_loro_", tmp_path, score="mean_acc")
+    assert models["tree"].get_params()["max_depth"] == 4
+    def flat(m):
+        return {k: v for k, v in m.get_params().items() if "__" in k}
+    assert flat(models["lda"]) == flat(make_models()["lda"])              # ohne Datei: Standard
