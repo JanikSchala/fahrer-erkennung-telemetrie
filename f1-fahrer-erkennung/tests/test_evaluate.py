@@ -43,3 +43,14 @@ def test_signal_vs_no_signal():
                               df["driver"].to_numpy(), leave_one_race_out(df))
         assert ok(res.accuracy), (signal, res.accuracy)
         assert res.top3 >= res.accuracy
+
+
+def test_parallel_folds_give_same_result():
+    df = make_synthetic(driver_signal=2.0)
+    X, y = feature_matrix(df), df["driver"].to_numpy()
+    seq = evaluate_splits(make_models()["lda"], X, y, leave_one_race_out(df))
+    par = evaluate_splits(make_models()["lda"], X, y, leave_one_race_out(df), n_jobs=2)
+    assert np.array_equal(seq.test_index, par.test_index)
+    assert np.array_equal(seq.y_pred, par.y_pred)
+    assert np.allclose(seq.proba, par.proba)
+    assert seq.n_skipped == par.n_skipped
