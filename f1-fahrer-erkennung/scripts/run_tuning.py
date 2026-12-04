@@ -1,0 +1,40 @@
+"""Hyperparameter-Tuning auf den Tuning-Rennen (Stufe-B-Daten). Aufruf: python -m scripts.run_tuning [modell ...]
+
+Schreibt results/tuning_<modell>.csv (vorhandene Dateien werden nicht neu gerechnet, --recompute erzwingt es).
+Nutzt höchstens MAX_JOBS Kerne (der Server wird geteilt).
+"""
+import argparse
+import warnings
+
+from src.config import RESULT_DIR
+from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
+from src.results import cached
+from src.tuning import GRIDS, pick_tuning_races, tune
+
+MAX_JOBS = 8
+ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]   # schnelle zuerst
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("models", nargs="*", default=ORDER)
+    ap.add_argument("--n-jobs", type=int, default=4)
+    ap.add_argument("--recompute", action="store_true")
+    a = ap.parse_args()
+    n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
+    warnings.filterwarnings("ignore")
+
+    df = prepare(load_features())
+    df = df[df["driver"].isin(eligible_drivers(df))].reset_index(drop=True)
+    races = pick_tuning_races(df)
+    X, y = feature_matrix(df), df["driver"].to_numpy()
+    print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer, {len(races)} Tuning-Rennen, n_jobs={n_jobs}", flush=True)
+    for name in a.models:
+        assert name in GRIDS, name
+        table = cached(RESULT_DIR / f"tuning_{name}.csv", lambda: tune(name, X, y, df, races, n_jobs=n_jobs),
+                       recompute=a.recompute)
+        print(f"\n== {name} ==\n{table.head(5).to_string()}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -12,7 +12,7 @@ from sklearn.tree import DecisionTreeClassifier
 from src.config import SEED
 
 
-def make_models(seed: int = SEED) -> dict[str, BaseEstimator]:
+def make_models(seed: int = SEED, n_jobs: int = 1) -> dict[str, BaseEstimator]:
     """Frische, unangepasste Modelle.
 
     Die Merkmale sind stark korreliert (benachbarte Rasterpunkte), deshalb vor LDA, KNN und der
@@ -28,5 +28,5 @@ def make_models(seed: int = SEED) -> dict[str, BaseEstimator]:
         "lda": make_pipeline(StandardScaler(), PCA(0.95, random_state=seed), LinearDiscriminantAnalysis()),
         "knn": make_pipeline(StandardScaler(), PCA(0.95, random_state=seed), KNeighborsClassifier(n_neighbors=15)),
         "tree": DecisionTreeClassifier(max_depth=12, min_samples_leaf=5, random_state=seed),
-        "forest": RandomForestClassifier(n_estimators=300, min_samples_leaf=2, n_jobs=-1, random_state=seed),
+        "forest": RandomForestClassifier(n_estimators=300, min_samples_leaf=2, n_jobs=n_jobs, random_state=seed),
     }
