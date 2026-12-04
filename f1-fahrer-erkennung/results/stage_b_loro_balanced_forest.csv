@@ -1,0 +1,2 @@
+model,split,use,accuracy,balanced_accuracy,top3,team_accuracy,chance,n_classes,n_skipped,tag,seconds
+forest,loro,telemetry,0.4518052576082609,0.38582852114202815,0.7076682543722503,0.6449478238737593,0.043478260869565216,23,0,loro_balanced,2791.236674354004
