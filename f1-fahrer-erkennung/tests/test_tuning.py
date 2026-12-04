@@ -52,3 +52,29 @@ def test_tune_returns_sorted_table_with_best_first():
     assert table["accuracy"].is_monotonic_decreasing
     assert {"kneighborsclassifier__n_neighbors", "accuracy", "top3", "seconds"} <= set(table.columns)
     assert table["accuracy"].iloc[0] > 0.9
+
+
+def test_best_settings_combines_grids_and_skips_k1(tmp_path):
+    import pandas as pd
+    from src.tuning import best_settings
+    pd.DataFrame({"kneighborsclassifier__n_neighbors": [15, 5], "accuracy": [0.30, 0.38],
+                  "top3": [0.6, 0.59], "seconds": [1, 1]}).to_csv(tmp_path / "tuning_knn.csv", index=False)
+    pd.DataFrame({"kneighborsclassifier__n_neighbors": [1], "accuracy": [0.39],
+                  "top3": [0.43], "seconds": [1]}).to_csv(tmp_path / "tuning_knn_ext.csv", index=False)
+    assert best_settings("knn", tmp_path) == {"kneighborsclassifier__n_neighbors": 5}
+    pd.DataFrame({"max_features": ["sqrt", "0.05"], "min_samples_leaf": [1, 3], "accuracy": [0.4, 0.5],
+                  "top3": [0, 0], "seconds": [1, 1]}).to_csv(tmp_path / "tuning_forest.csv", index=False)
+    assert best_settings("forest", tmp_path) == {"max_features": 0.05, "min_samples_leaf": 3}
+
+
+def test_models_use_best_tuning_settings():
+    import pytest
+    from src.config import RESULT_DIR
+    from src.tuning import best_settings
+    models = make_models()
+    for name in GRIDS:
+        if not (RESULT_DIR / f"tuning_{name}.csv").exists():
+            pytest.skip("keine Tuning-Ergebnisse")
+        params = models[name].get_params()
+        for key, value in best_settings(name).items():
+            assert params[key] == value, (name, key, params[key], value)

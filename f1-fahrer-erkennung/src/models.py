@@ -13,20 +13,23 @@ from src.config import SEED
 
 
 def make_models(seed: int = SEED, n_jobs: int = 1) -> dict[str, BaseEstimator]:
-    """Frische, unangepasste Modelle.
+    """Frische, unangepasste Modelle mit den Einstellungen aus dem Tuning (results/tuning_*.csv,
+    12 Tuning-Rennen; Test test_models_use_best_tuning_settings hält beides gleich).
 
     Die Merkmale sind stark korreliert (benachbarte Rasterpunkte), deshalb vor LDA, KNN und der
-    L2-Regression eine PCA, die 95 % der Varianz behält. Die L1-Regression wählt selbst Merkmale aus
-    und bekommt alle. Bäume brauchen weder Skalierung noch PCA.
+    L2-Regression eine PCA. Die L1-Regression wählt selbst Merkmale aus und bekommt alle. Bäume brauchen
+    weder Skalierung noch PCA. n_jobs gilt nur für den Random Forest; auf dem Server klein halten.
     """
     return {
-        "logreg_l2": make_pipeline(StandardScaler(), PCA(0.95, random_state=seed),
-                                   LogisticRegression(C=0.1, max_iter=2000, random_state=seed)),
+        "logreg_l2": make_pipeline(StandardScaler(), PCA(0.99, random_state=seed),
+                                   LogisticRegression(C=0.001, max_iter=2000, random_state=seed)),
         "logreg_l1": make_pipeline(StandardScaler(),
-                                   LogisticRegression(l1_ratio=1.0, solver="saga", C=0.1, max_iter=500,   # l1_ratio=1: reine L1
+                                   LogisticRegression(l1_ratio=1.0, solver="saga", C=0.03, max_iter=500,   # l1_ratio=1: reine L1
                                                       random_state=seed)),
-        "lda": make_pipeline(StandardScaler(), PCA(0.95, random_state=seed), LinearDiscriminantAnalysis()),
-        "knn": make_pipeline(StandardScaler(), PCA(0.95, random_state=seed), KNeighborsClassifier(n_neighbors=15)),
-        "tree": DecisionTreeClassifier(max_depth=12, min_samples_leaf=5, random_state=seed),
-        "forest": RandomForestClassifier(n_estimators=300, min_samples_leaf=2, n_jobs=n_jobs, random_state=seed),
+        "lda": make_pipeline(StandardScaler(), PCA(0.97, random_state=seed),
+                             LinearDiscriminantAnalysis(solver="svd")),
+        "knn": make_pipeline(StandardScaler(), PCA(0.8, random_state=seed), KNeighborsClassifier(n_neighbors=5)),
+        "tree": DecisionTreeClassifier(max_depth=12, min_samples_leaf=100, random_state=seed),
+        "forest": RandomForestClassifier(n_estimators=300, max_features=0.05, min_samples_leaf=3,
+                                         n_jobs=n_jobs, random_state=seed),
     }

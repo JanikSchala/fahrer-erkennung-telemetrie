@@ -12,7 +12,9 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import ParameterGrid
 
-from src.config import SEED
+from pathlib import Path
+
+from src.config import RESULT_DIR, SEED
 from src.evaluate import evaluate_splits
 from src.models import make_models
 from src.splits import assert_no_leak
@@ -82,3 +84,29 @@ def tune(name: str, X: np.ndarray, y: np.ndarray, df: pd.DataFrame, tuning_races
         rows.append({**params, "accuracy": res.accuracy, "top3": res.top3,
                      "seconds": time.perf_counter() - t0})
     return pd.DataFrame(rows).sort_values("accuracy", ascending=False, kind="stable").reset_index(drop=True)
+
+
+def _coerce(value):
+    """CSV-Werte zurück in Python-Typen: '0.05' -> 0.05, 12.0 -> 12, 'sqrt' bleibt."""
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            return value
+    if isinstance(value, (float, np.floating)) and float(value).is_integer():
+        return int(value)
+    return value.item() if isinstance(value, np.generic) else value
+
+
+def best_settings(name: str, result_dir: Path = RESULT_DIR) -> dict:
+    """Beste Einstellung aus tuning_<name>.csv und dem Nachtrag tuning_<name>_ext.csv.
+
+    KNN mit k=1 zählt nicht: ein einzelner Nachbar gibt nur Wahrscheinlichkeiten 0 oder 1, also keine
+    Rangfolge (Top-3 fällt auf 43 %), und reagiert auf jede verrauschte Runde.
+    """
+    files = [Path(result_dir) / f"tuning_{name}{s}.csv" for s in ("", "_ext")]
+    table = pd.concat([pd.read_csv(f) for f in files if f.exists()], ignore_index=True)
+    if "kneighborsclassifier__n_neighbors" in table:
+        table = table[table["kneighborsclassifier__n_neighbors"] != 1]
+    best = table.sort_values("accuracy", ascending=False, kind="stable").iloc[0]
+    return {k: _coerce(v) for k, v in best.drop(["accuracy", "top3", "seconds"]).items() if not pd.isna(v)}
