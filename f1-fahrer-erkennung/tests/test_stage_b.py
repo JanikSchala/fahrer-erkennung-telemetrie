@@ -77,3 +77,12 @@ def test_parallel_folds_same_result():
     a = run_stage_b(df, _lda(), "loro", min_laps=10)["lda"]
     b = run_stage_b(df, _lda(), "loro", min_laps=10, n_jobs=2)["lda"]
     assert a.accuracy == b.accuracy and a.predictions.equals(b.predictions)
+
+
+def test_balanced_accuracy_is_mean_recall_per_driver():
+    df = subtract_race_mean(make_synthetic(driver_signal=0.3))
+    r = run_stage_b(df, _lda(), "loro", min_laps=10)["lda"]
+    p = r.predictions
+    expected = (p["pred"] == p["driver"]).groupby(p["driver"]).mean().mean()
+    assert r.balanced_accuracy == pytest.approx(expected)
+    assert "balanced_accuracy" in results_table({"lda": r}).columns

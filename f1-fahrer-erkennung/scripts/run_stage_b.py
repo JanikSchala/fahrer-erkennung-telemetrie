@@ -1,6 +1,6 @@
 """Stufe B auf dem Server rechnen. Aufruf: python -m scripts.run_stage_b [abschnitt ...] [--n-jobs 80]
 
-Abschnitte: main (LORO, alle Modelle), nuisance (Kontrollmodell LORO), season (Saison-Split mit Kontrolle),
+Abschnitte: main (LORO, alle Modelle), balanced (L2, LDA, Forest mit gleich gewichteten Fahrern), nuisance (Kontrollmodell LORO), season (Saison-Split mit Kontrolle),
 shuffle (Zufallsteilung als Leakage-Beispiel), channels, grid, align, fuel (Varianten, L2 bzw. LDA, group10).
 Je Abschnitt und Modell results/stage_b_<tag>_<modell>.csv (eine Zeile) und für die Hauptläufe
 results/stage_b_pred_<tag>_<modell>.csv (Vorhersage je Testrunde). Fertiges wird nicht neu gerechnet.
@@ -17,12 +17,12 @@ from sklearn.model_selection import train_test_split
 from src.config import RESULT_DIR
 from src.dataset import coarsen, eligible_drivers, feature_matrix, load_features, prepare
 from src.evaluate import evaluate_splits
-from src.models import make_models
+from src.models import make_models, with_balanced_classes
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
 
 MAX_JOBS = 96
-SECTIONS = ["main", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel"]
+SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel"]
 CHANNEL_SETS = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
                 "speed_throttle_brake": ("speed", "throttle", "brake"),
                 "all_channels": ("speed", "throttle", "brake", "gear"), "all": None}
@@ -67,6 +67,9 @@ def main() -> None:
         if section == "main":
             order = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
             store("loro", base, {n: models[n] for n in order}, "loro", skip, n_jobs, preds=True)
+        elif section == "balanced":
+            store("loro_balanced", base, {n: with_balanced_classes(models[n]) for n in ("lda", "logreg_l2", "forest")},
+                  "loro", skip, n_jobs, preds=True)
         elif section == "nuisance":
             store("loro_nuisance", base, nuisance, "loro", skip, n_jobs, preds=True, use="nuisance")
         elif section == "season":

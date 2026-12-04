@@ -199,8 +199,7 @@ def align_laps(df: pd.DataFrame, max_shift: int = 3) -> pd.DataFrame:
             rows = shifts == s
             vals[rows] = np.roll(vals[rows], s, axis=1)
         out[cols] = vals
-    out["align_shift"] = shifts
-    return out
+    return pd.concat([out, pd.Series(shifts, index=out.index, name="align_shift")], axis=1)
 
 
 def prepare(df: pd.DataFrame, fuel_trend: bool = True, align: bool = False) -> pd.DataFrame:

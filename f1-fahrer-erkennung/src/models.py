@@ -1,11 +1,12 @@
 """Die Modelle aus der Vorlesung, einheitlich als scikit-learn-Pipelines."""
-from sklearn.base import BaseEstimator
+import numpy as np
+from sklearn.base import BaseEstimator, clone
 from sklearn.decomposition import PCA
 from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.linear_model import LogisticRegression
 from sklearn.neighbors import KNeighborsClassifier
-from sklearn.pipeline import make_pipeline
+from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
@@ -33,3 +34,35 @@ def make_models(seed: int = SEED, n_jobs: int = 1) -> dict[str, BaseEstimator]:
         "forest": RandomForestClassifier(n_estimators=300, max_features=0.05, min_samples_leaf=3,
                                          n_jobs=n_jobs, random_state=seed),
     }
+
+
+class UniformPriorLDA(LinearDiscriminantAnalysis):
+    """LDA mit gleichen A-priori-Wahrscheinlichkeiten für alle Klassen statt ihrer Häufigkeit im Training."""
+
+    def fit(self, X, y):
+        n = len(np.unique(y))
+        self.priors = np.full(n, 1.0 / n)
+        try:
+            return super().fit(X, y)
+        finally:
+            self.priors = None                       # Parameter unverändert lassen, nur priors_ bleibt
+
+
+def with_balanced_classes(model: BaseEstimator) -> BaseEstimator:
+    """Kopie des Modells, die jeden Fahrer gleich gewichtet (gegen das Klassen-Ungleichgewicht).
+
+    Logistische Regression, Baum, Forest: class_weight="balanced". LDA: gleiche A-priori-Wahrscheinlichkeiten.
+    KNN kennt keine Klassengewichte (ValueError).
+    """
+    m = clone(model)
+    last = m.steps[-1][1] if isinstance(m, Pipeline) else m
+    if isinstance(last, LinearDiscriminantAnalysis):
+        new = UniformPriorLDA(**last.get_params())
+        if isinstance(m, Pipeline):
+            m.steps[-1] = (m.steps[-1][0], new)
+            return m
+        return new
+    if "class_weight" not in last.get_params():
+        raise ValueError(f"{type(last).__name__} kennt keine Klassengewichte")
+    last.set_params(class_weight="balanced")
+    return m

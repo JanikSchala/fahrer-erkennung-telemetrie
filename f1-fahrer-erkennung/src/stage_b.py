@@ -30,6 +30,7 @@ class StageBResult:
     accuracy: float
     top3: float
     team_accuracy: float
+    balanced_accuracy: float      # Mittel der Erkennungsrate je Fahrer (jeder Fahrer zählt gleich)
     chance: float
     n_classes: int
     n_skipped: int
@@ -85,6 +86,7 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
         out[name] = StageBResult(
             model=name, split=split, use=use, accuracy=r.accuracy, top3=r.top3,
             team_accuracy=float(np.mean(rows["team"].to_numpy() == np.array(pred_team))),
+            balanced_accuracy=float(pd.Series(r.y_true == r.y_pred).groupby(r.y_true).mean().mean()),
             chance=chance_level(r.y_true), n_classes=len(train_classes), n_skipped=r.n_skipped,
             confusion=pd.crosstab(pd.Series(r.y_true, name="driver"), pd.Series(r.y_pred, name="pred")),
             predictions=predictions)
@@ -93,5 +95,6 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
 
 def results_table(results: dict[str, StageBResult]) -> pd.DataFrame:
     """Eine Zeile je Ergebnis, ohne Konfusionsmatrix und Vorhersagen."""
-    keep = ["model", "split", "use", "accuracy", "top3", "team_accuracy", "chance", "n_classes", "n_skipped"]
+    keep = ["model", "split", "use", "accuracy", "balanced_accuracy", "top3", "team_accuracy", "chance",
+            "n_classes", "n_skipped"]
     return pd.DataFrame([{k: getattr(r, k) for k in keep} for r in results.values()])
