@@ -4,7 +4,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (CHANNELS, CONTROL_COLUMNS, FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS,
+from src.config import (CHANNELS, COMPOUNDS, CONTROL_COLUMNS, FEATURE_DIR, GRID, MIN_LAPS_PER_DRIVER, MIN_SEASONS,
                         feature_columns, normalize_team)
 
 
@@ -79,8 +79,9 @@ def nuisance_matrix(df: pd.DataFrame) -> np.ndarray:
     die Strecke); fehlende Werte werden mit 0 gefüllt, also mit dem Rennmittel.
     """
     # FastF1 liefert fehlende Mischungen teils als Text "None" statt als NaN.
-    comp = df["compound"].fillna("UNKNOWN").astype(str).replace({"None": "UNKNOWN", "nan": "UNKNOWN"})
-    compound = pd.get_dummies(comp, prefix="cmp", dtype=float)
+    comp = df["compound"].fillna("UNKNOWN").astype(str).str.upper()
+    comp = comp.where(comp.isin(COMPOUNDS), "UNKNOWN")                    # auch "None", "nan", "TEST_UNKNOWN"
+    compound = pd.get_dummies(pd.Categorical(comp, categories=COMPOUNDS), dtype=float)
     num = df[["tyre_life", "lap_number"]].astype(float)
     num = num.fillna(num.median())
     timing = df[list(CONTROL_COLUMNS)].astype(float)

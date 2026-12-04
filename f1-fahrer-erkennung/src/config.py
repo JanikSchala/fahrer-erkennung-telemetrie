@@ -10,6 +10,8 @@ MIN_SEASONS = 2
 SEED = 42
 
 CHANNELS = ("speed", "throttle", "brake", "gear")
+# Feste Reifenkategorien, damit Training und Test im Kontrollmodell dieselben Spalten haben.
+COMPOUNDS = ("SOFT", "MEDIUM", "HARD", "INTERMEDIATE", "WET", "UNKNOWN")
 SCALARS = ("thr_mean", "thr_full", "brk_mean", "gear_changes", "thr_mod")
 # Sektorzeiten und Speed-Traps: Tempo (vor allem Auto), nur für das Kontrollmodell, nie für das Fahrermodell.
 TIMING_COLUMNS = ("sector1_s", "sector2_s", "sector3_s", "trap_i1", "trap_i2", "trap_fl", "trap_st")
@@ -27,7 +29,7 @@ PREPARED_PATH = DATA_DIR / "prepared.parquet"
 FIGURE_DIR = RESULT_DIR / "figures"
 
 # Umbenennungen zählen nicht als Teamwechsel (klein geschrieben verglichen).
-# Die echten TeamName-Strings werden in Task 5 gegen die Daten geprüft.
+# Gegen die echten TeamName-Strings 2022 bis 2025 geprüft (Notebook 01, Anhang).
 TEAM_ALIASES = {
     "alfa romeo": "Sauber",
     "alfa romeo racing": "Sauber",

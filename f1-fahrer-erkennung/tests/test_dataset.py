@@ -82,8 +82,8 @@ def test_nuisance_matrix_treats_string_none_as_unknown():
     df.loc[0, "compound"] = None
     df.loc[1, "compound"] = "None"              # so steht es in den echten Parquet-Dateien
     m = nuisance_matrix(df)
-    assert m.shape[1] == 2 + 2 + 8              # SOFT, UNKNOWN + Reifenalter, Rundennummer + 7 Zeiten/Speed-Traps + DRS
-    assert m[0, 1] == 1.0 and m[1, 1] == 1.0
+    assert m.shape[1] == 6 + 2 + 8              # 6 feste Mischungen + Reifenalter, Rundennummer + 7 Zeiten/Speed-Traps + DRS
+    assert m[0, 5] == 1.0 and m[1, 5] == 1.0                     # Spalte UNKNOWN
 
 
 def test_nuisance_timing_is_relative_to_race_and_filled():
@@ -157,3 +157,13 @@ def test_normalize_throttle_per_lap_without_driver_label():
     assert out.loc[first, "throttle_level"] == pytest.approx(97.0)
     shuffled = df.assign(driver=np.random.default_rng(3).permutation(df["driver"].to_numpy()))
     assert normalize_throttle(shuffled)[thr].equals(out[thr])             # Fahrername spielt keine Rolle
+
+
+def test_nuisance_matrix_same_columns_for_any_subset():
+    """Train und Test getrennt umgewandelt: Spalten müssen gleich bleiben, auch wenn Mischungen fehlen."""
+    df = make_synthetic()
+    df["compound"] = "SOFT"
+    df.loc[df.index[:10], "compound"] = "INTERMEDIATE"
+    full, sub = nuisance_matrix(df), nuisance_matrix(df.iloc[20:])          # sub ohne INTERMEDIATE
+    assert full.shape[1] == sub.shape[1]
+    assert np.allclose(full[20:, :6], sub[:, :6])                          # One-Hot identisch
