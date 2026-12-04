@@ -1,0 +1,45 @@
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.dataset import feature_matrix
+from src.evaluate import (chance_level, evaluate_splits, majority_baseline, team_accuracy,
+                          top_k_accuracy)
+from src.models import make_models
+from src.splits import leave_one_race_out
+from tests.synthetic import make_synthetic
+
+
+def test_top_k_team_accuracy_and_chance():
+    proba = np.array([[.6, .3, .1], [.2, .3, .5]]); classes = np.array(["A", "B", "C"])
+    assert top_k_accuracy(proba, classes, np.array(["B", "A"]), k=1) == 0.0
+    assert top_k_accuracy(proba, classes, np.array(["B", "A"]), k=2) == 0.5
+    assert team_accuracy(np.array(["A", "B"]), np.array(["B", "B"]), {"A": "T", "B": "T"}) == 1.0
+    assert chance_level(np.array(["A", "A", "B"])) == 0.5
+
+
+def test_majority_baseline_uses_training_majority():
+    assert majority_baseline(np.array(["A", "A", "B"]), np.array(["A", "B", "B", "B"])) == 0.25
+
+
+def test_evaluate_splits_skips_unseen_class():
+    df = make_synthetic(driver_signal=2.0)
+    extra = df[df["driver"] == "DDD"].copy(); extra["driver"] = "EEE"
+    extra = extra[extra["race_id"] == extra["race_id"].iloc[0]]          # EEE fährt nur ein Rennen
+    both = pd.concat([df, extra], ignore_index=True)
+    res = evaluate_splits(make_models()["lda"], feature_matrix(both), both["driver"].to_numpy(),
+                          leave_one_race_out(both))
+    assert res.n_skipped == len(extra) and res.accuracy > 0.8
+    assert len(res.y_true) == len(both) - len(extra)
+    assert (np.diff(res.test_index) > 0).all()                            # sortiert nach Zeile
+    assert res.proba.shape == (len(res.y_true), len(res.classes))
+    assert np.allclose(res.proba.sum(axis=1), 1.0)
+
+
+def test_signal_vs_no_signal():
+    for signal, ok in ((2.0, lambda a: a > 0.9), (0.0, lambda a: a < 0.4)):
+        df = make_synthetic(driver_signal=signal)
+        res = evaluate_splits(make_models()["logreg_l2"], feature_matrix(df),
+                              df["driver"].to_numpy(), leave_one_race_out(df))
+        assert ok(res.accuracy), (signal, res.accuracy)
+        assert res.top3 >= res.accuracy
