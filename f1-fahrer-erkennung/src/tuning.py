@@ -59,6 +59,15 @@ STAGE_A_OVERRIDES: dict[str, dict] = {
     "same_race_halves": {"knn": {"pca__n_components": [0.8, 0.95], "kneighborsclassifier__n_neighbors": [3, 5, 7]}},
 }
 
+# Nachtrag Stufe A: Werte jenseits des Rands (je Modus).
+STAGE_A_EXTENSIONS: dict[str, dict] = {
+    "same_race_halves": {
+        "logreg_l2": {"pca__n_components": [0.95, 0.99], "logisticregression__C": [30, 100]},
+        "logreg_l1": {"logisticregression__C": [30, 100], "logisticregression__max_iter": [2000]},
+    },
+    "loro": {},
+}
+
 
 def stage_a_grid(name: str, mode: str) -> dict | list[dict]:
     """Gitter für Stufe A, mit den Ausnahmen je Modus."""

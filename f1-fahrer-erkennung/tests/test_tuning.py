@@ -114,3 +114,11 @@ def test_stage_a_grid_for_halves_keeps_knn_small():
     ks = stage_a_grid("knn", "same_race_halves")["kneighborsclassifier__n_neighbors"]
     assert max(ks) <= 7                                       # 8 Trainingsrunden sind das Minimum
     assert stage_a_grid("lda", "loro") == stage_a_grid("lda", "same_race_halves")
+
+
+def test_stage_a_extensions_name_existing_parameters():
+    from src.tuning import STAGE_A_EXTENSIONS
+    models = make_models()
+    for mode, grids in STAGE_A_EXTENSIONS.items():
+        for name, g in grids.items():
+            assert all(k in models[name].get_params() for k in g), (mode, name)
