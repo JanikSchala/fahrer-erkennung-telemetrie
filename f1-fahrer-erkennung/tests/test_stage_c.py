@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 
 from src.config import feature_columns, normalize_team
 from src.dataset import subtract_race_mean
@@ -64,3 +65,11 @@ def test_stage_c_skip_races_removes_test_laps():
     df = subtract_race_mean(make_synthetic(driver_signal=3.0, switch={"AAA": ("T2", 3)}))
     r = run_stage_c(df, "logreg_l2", min_laps=10, skip_races=["2023-01"])
     assert r.loc[0, "n_new_laps"] == 40
+
+
+def test_stage_c_parallel_matches_sequential():
+    df = subtract_race_mean(make_synthetic(driver_signal=1.0, switch={"AAA": ("T2", 3), "CCC": ("T1", 4)}))
+    seq = run_stage_c(df, "logreg_l2", min_laps=10, n_jobs=1)
+    par = run_stage_c(df, "logreg_l2", min_laps=10, n_jobs=2)
+    assert len(seq) == 2
+    pd.testing.assert_frame_equal(seq, par)
