@@ -73,3 +73,11 @@ def test_stage_c_parallel_matches_sequential():
     par = run_stage_c(df, "logreg_l2", min_laps=10, n_jobs=2)
     assert len(seq) == 2
     pd.testing.assert_frame_equal(seq, par)
+
+
+def test_stage_c_pred_counts_cover_all_test_laps():
+    df = subtract_race_mean(make_synthetic(driver_signal=3.0, switch={"AAA": ("T2", 3)}))
+    r = run_stage_c(df, "logreg_l2", min_laps=10)
+    counts = dict(item.split(":") for item in r.loc[0, "pred_counts"].split())
+    assert sum(int(v) for v in counts.values()) == r.loc[0, "n_new_laps"]
+    assert int(counts["AAA"]) / r.loc[0, "n_new_laps"] == r.loc[0, "share_as_driver"]

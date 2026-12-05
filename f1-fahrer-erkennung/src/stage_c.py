@@ -77,7 +77,8 @@ def _one_switch(df: pd.DataFrame, sw, base: BaseEstimator, model_name: str, min_
                 share_other=float(1 - as_driver.mean() - as_new.mean() - as_old.mean()),
                 chance=1 / n_classes, n_classes=n_classes,
                 new_team_drivers=" ".join(sorted(new_mates)), old_team_mates=" ".join(sorted(old_mates)),
-                top_preds=_top_preds(pred))
+                top_preds=_top_preds(pred),
+                pred_counts=" ".join(f"{d}:{n}" for d, n in pd.Series(pred).value_counts().items()))
 
 
 def run_stage_c(df: pd.DataFrame, model_name: str = "forest", min_laps: int = 100,
