@@ -1,0 +1,2 @@
+model,split,use,accuracy,balanced_accuracy,top3,team_accuracy,within_team_accuracy,chance,n_classes,n_skipped,tag,seconds
+lda,loro,telemetry,0.1691553630457084,0.1458868636615482,0.3519510619704396,0.19385235001329837,0.7844143014552225,0.043478260869565216,23,0,loro_teamrel,47.42662328702863
