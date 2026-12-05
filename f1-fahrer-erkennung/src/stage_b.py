@@ -31,11 +31,12 @@ class StageBResult:
     top3: float
     team_accuracy: float
     balanced_accuracy: float      # Mittel der Erkennungsrate je Fahrer (jeder Fahrer zählt gleich)
+    within_team_accuracy: float   # nur zwischen den Fahrern des eigenen Teams in diesem Rennen gewählt
     chance: float
     n_classes: int
     n_skipped: int
     confusion: pd.DataFrame       # Zeilen wahrer Fahrer, Spalten vorhergesagter Fahrer (Anzahl Runden)
-    predictions: pd.DataFrame     # je gewertete Testrunde: race_id, year, team, driver, pred, in_top3
+    predictions: pd.DataFrame     # je gewertete Testrunde: race_id, year, team, driver, pred, in_top3, pred_in_team
 
 
 def stage_b_splits(df: pd.DataFrame, split: Split, skip_races: Iterable[str] = ()
@@ -72,6 +73,7 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
     folds = list(stage_b_splits(df, split, skip_races))
     team_in_race = df.groupby(["race_id", "driver"])["team"].first().to_dict()
     usual_team = df.groupby("driver")["team"].agg(lambda t: t.mode().iloc[0]).to_dict()
+    teammates = df.groupby(["race_id", "team"])["driver"].agg(lambda d: sorted(set(d))).to_dict()
 
     out = {}
     for name, model in models.items():
@@ -79,14 +81,19 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
         rows = df.iloc[r.test_index]
         pred_team = [team_in_race.get((race, p), usual_team[p]) for race, p in zip(rows["race_id"], r.y_pred)]
         top3 = r.classes[np.argsort(-r.proba, axis=1)[:, :3]]
+        col = {c: i for i, c in enumerate(r.classes)}
+        in_team = [max(teammates[(race, t)], key=lambda d: p[col[d]])
+                   for race, t, p in zip(rows["race_id"], rows["team"], r.proba)]
         predictions = pd.DataFrame({"race_id": rows["race_id"].to_numpy(), "year": rows["year"].to_numpy(),
                                     "team": rows["team"].to_numpy(), "driver": r.y_true, "pred": r.y_pred,
-                                    "in_top3": [t in row for t, row in zip(r.y_true, top3)]})
+                                    "in_top3": [t in row for t, row in zip(r.y_true, top3)],
+                                    "pred_in_team": in_team})
         train_classes = np.unique(np.concatenate([y[tr] for tr, _ in folds]))
         out[name] = StageBResult(
             model=name, split=split, use=use, accuracy=r.accuracy, top3=r.top3,
             team_accuracy=float(np.mean(rows["team"].to_numpy() == np.array(pred_team))),
             balanced_accuracy=float(pd.Series(r.y_true == r.y_pred).groupby(r.y_true).mean().mean()),
+            within_team_accuracy=float(np.mean(np.array(in_team) == r.y_true)),
             chance=chance_level(r.y_true), n_classes=len(train_classes), n_skipped=r.n_skipped,
             confusion=pd.crosstab(pd.Series(r.y_true, name="driver"), pd.Series(r.y_pred, name="pred")),
             predictions=predictions)
@@ -95,6 +102,6 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
 
 def results_table(results: dict[str, StageBResult]) -> pd.DataFrame:
     """Eine Zeile je Ergebnis, ohne Konfusionsmatrix und Vorhersagen."""
-    keep = ["model", "split", "use", "accuracy", "balanced_accuracy", "top3", "team_accuracy", "chance",
+    keep = ["model", "split", "use", "accuracy", "balanced_accuracy", "top3", "team_accuracy", "within_team_accuracy", "chance",
             "n_classes", "n_skipped"]
     return pd.DataFrame([{k: getattr(r, k) for k in keep} for r in results.values()])

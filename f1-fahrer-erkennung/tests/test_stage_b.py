@@ -95,3 +95,20 @@ def test_team_relative_removes_car_but_keeps_driver():
     assert r.accuracy < 0.4                                   # ohne Fahrersignal bleibt nur Raten
     driver = subtract_team_mean(subtract_race_mean(make_synthetic(driver_signal=2.0, team_signal=3.0)))
     assert run_stage_b(driver, _lda(), "loro", min_laps=10)["lda"].accuracy > 0.9
+
+
+def test_within_team_picks_only_teammates():
+    df = subtract_race_mean(make_synthetic(driver_signal=2.0))
+    r = run_stage_b(df, _lda(), "loro", min_laps=10)["lda"]
+    pred = r.predictions
+    mates = df.groupby(["race_id", "team"])["driver"].agg(set)
+    assert all(p in mates[(race, t)] for race, t, p in zip(pred["race_id"], pred["team"], pred["pred_in_team"]))
+    assert r.within_team_accuracy == pytest.approx((pred["pred_in_team"] == pred["driver"]).mean())
+    assert r.within_team_accuracy > 0.9
+
+
+def test_within_team_is_coin_flip_without_driver_signal():
+    only_team = subtract_race_mean(make_synthetic(driver_signal=0.0, team_signal=3.0))
+    r = run_stage_b(only_team, _lda(), "loro", min_laps=10)["lda"]
+    assert 0.3 < r.within_team_accuracy < 0.7 and r.team_accuracy > 0.9
+    assert "within_team_accuracy" in results_table({"lda": r}).columns
