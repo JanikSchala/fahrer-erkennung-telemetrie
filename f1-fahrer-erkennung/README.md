@@ -22,3 +22,41 @@ Der Lauf ist wieder aufnehmbar (vorhandene Dateien werden übersprungen). Ergebn
 ## Server
 
 Für die schweren Läufe (Stufe B) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
+
+## Reihenfolge der Notebooks
+
+Die Notebooks in `notebooks/` sind der Bericht und bauen aufeinander auf:
+
+| Notebook | Inhalt |
+|---|---|
+| `01_daten_und_exploration` | Daten, Kanäle, erste Auffälligkeiten |
+| `02_aufbereitung` | Filter, Normierung, Rennmittel, Splits; schreibt `data/prepared.parquet` |
+| `03_stufe_a_teamkollegen` | Stufe A: zwei Teamkollegen, Tuning |
+| `04_stufe_b_alle_fahrer` | Stufe B: alle Fahrer, Kontrollmodell, teamrelative Merkmale |
+| `05_stufe_c_teamwechsler` | Stufe C: Fahrer nach einem Teamwechsel |
+| `06_interpretation` | Woran erkannt wird: Wichtigkeit, Lasso, Streuung, LDA-Projektion, Lernkurve |
+| `07_fazit` | Übersicht, Antwort auf „Fahrer oder Auto?“, Grenzen, Bezug zur Vorlesung |
+
+02 muss vor den übrigen laufen (es schreibt die aufbereiteten Daten). 05 schreibt `results/stage_c.csv` und `results/stage_c_rest.csv`, die 07 liest. Ausführen, z. B. alle der Reihe nach:
+
+```bash
+cd notebooks
+for nb in 0*.ipynb; do ../.venv/bin/jupyter nbconvert --to notebook --execute --inplace "$nb"; done
+```
+
+Das dauert insgesamt wenige Minuten, weil die Notebooks die Modelle nicht selbst trainieren.
+
+## Neu rechnen
+
+Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wird auf dem Server (siehe [server.md](server.md)) mit den Skripten in `scripts/`:
+
+| Skript | schreibt | für Notebook |
+|---|---|---|
+| `python -m scripts.run_tuning` | `results/tuning_<modell>.csv` | 03, 04 |
+| `python -m scripts.run_tuning_stage_a same_race_halves\|loro` | `results/tuning_stage_a_*.csv` | 03 |
+| `python -m scripts.run_stage_a` | `results/stage_a_<modus>.csv` | 03 |
+| `python -m scripts.run_stage_b [abschnitt ...]` | `results/stage_b_*.csv` | 04, 05, 07 |
+| `python -m scripts.run_stage_c [modell ...]` | `results/stage_c_<modell>.csv` | 05 |
+| `python -m scripts.run_interpret [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
+
+Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--recompute` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 25 Prozesse auf dem Server (20 %).
