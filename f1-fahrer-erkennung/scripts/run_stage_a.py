@@ -14,7 +14,7 @@ from src.results import cached
 from src.stage_a import run_stage_a, summarize_stage_a
 from src.tuning import STAGE_A_GRIDS, pick_tuning_races, tuned_models
 
-MAX_JOBS = 48
+MAX_JOBS = 25                  # höchstens 20 % des Servers (Vorgabe Janik)
 
 
 def main() -> None:

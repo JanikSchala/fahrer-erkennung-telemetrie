@@ -1,4 +1,4 @@
-"""Stufe B auf dem Server rechnen. Aufruf: python -m scripts.run_stage_b [abschnitt ...] [--n-jobs 80]
+"""Stufe B auf dem Server rechnen. Aufruf: python -m scripts.run_stage_b [abschnitt ...] [--n-jobs 8]
 
 Abschnitte: main (LORO, alle Modelle), balanced (L2, LDA, Forest mit gleich gewichteten Fahrern), nuisance (Kontrollmodell LORO), season (Saison-Split mit Kontrolle),
 shuffle (Zufallsteilung als Leakage-Beispiel), channels, grid, align, fuel (Varianten, L2 bzw. LDA, group10),
@@ -22,7 +22,7 @@ from src.models import make_models, with_balanced_classes
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
 
-MAX_JOBS = 96
+MAX_JOBS = 25                  # höchstens 20 % des Servers (Vorgabe Janik)
 SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel", "teamrel"]
 CHANNEL_SETS = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
                 "speed_throttle_brake": ("speed", "throttle", "brake"),

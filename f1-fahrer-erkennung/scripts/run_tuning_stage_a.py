@@ -1,5 +1,5 @@
 """Tuning für Stufe A auf den Duellen der Tuning-Rennen. Aufruf:
-python -m scripts.run_tuning_stage_a same_race_halves|loro [modell ...] [--n-jobs 40]
+python -m scripts.run_tuning_stage_a same_race_halves|loro [modell ...] [--n-jobs 8]
 
 Schreibt results/tuning_stage_a_<mode>_<modell>.csv (vorhandene bleiben, --recompute erzwingt).
 """
@@ -11,7 +11,7 @@ from src.dataset import eligible_drivers, load_features, prepare
 from src.results import cached
 from src.tuning import STAGE_A_EXTENSIONS, STAGE_A_GRIDS, pick_tuning_races, tune_stage_a
 
-MAX_JOBS = 48
+MAX_JOBS = 25                  # höchstens 20 % des Servers (Vorgabe Janik)
 ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
 
 
