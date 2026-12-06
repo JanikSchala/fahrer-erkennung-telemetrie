@@ -3,7 +3,7 @@ import pandas as pd
 
 from src.config import feature_columns, normalize_team
 from src.dataset import subtract_race_mean
-from src.stage_c import find_switchers, run_stage_c
+from src.stage_c import _switch_folds, find_switchers, moved_team, run_stage_c
 from tests.synthetic import make_synthetic
 
 
@@ -81,3 +81,56 @@ def test_stage_c_pred_counts_cover_all_test_laps():
     counts = dict(item.split(":") for item in r.loc[0, "pred_counts"].split())
     assert sum(int(v) for v in counts.values()) == r.loc[0, "n_new_laps"]
     assert int(counts["AAA"]) / r.loc[0, "n_new_laps"] == r.loc[0, "share_as_driver"]
+
+
+def _stint(df):
+    sw = find_switchers(df, min_laps=10).iloc[0]
+    return sw, ((df["driver"] == sw.driver) & (df["team"] == sw.new_team) & (df["race_id"] >= sw.first_new_race)).to_numpy()
+
+
+def test_switch_folds_never_train_on_a_test_race():
+    # Review: Runden des neuen Teamkollegen aus dem Testrennen durften nicht im Training sein
+    df = make_synthetic(n_races=6, switch={"AAA": ("T2", 2)})          # 4 Rennen im neuen Team
+    sw, stint = _stint(df)
+    folds = _switch_folds(df, sw, skip={"2023-02"}, n_folds=2)
+    assert len(folds) == 2
+    races = df["race_id"].to_numpy()
+    for train, test in folds:
+        assert not set(races[train]) & set(races[test])
+        assert not (train & stint).any() and (test <= stint).all()
+    tested = np.logical_or.reduce([t for _, t in folds])
+    assert (tested == (stint & (races != "2023-02"))).all()          # Tuning-Rennen nie im Test
+
+
+def test_switch_folds_without_folds_is_old_design():
+    df = make_synthetic(n_races=6, switch={"AAA": ("T2", 2)})
+    sw, stint = _stint(df)
+    (train, test), = _switch_folds(df, sw, skip=set(), n_folds=None)
+    assert (train == ~stint).all() and (test == stint).all()
+
+
+def test_stage_c_race_folds_count_all_test_laps():
+    df = subtract_race_mean(make_synthetic(driver_signal=3.0, switch={"AAA": ("T2", 2)}))
+    r = run_stage_c(df, "logreg_l2", min_laps=10, race_folds=2)
+    assert r.loc[0, "n_new_laps"] == 80 and r.loc[0, "race_folds"] == 2
+    assert r.loc[0, "share_as_driver"] > 0.8
+
+
+def test_moved_team_per_lap_against_last_team_of_previous_year():
+    # 6 Rennen, 3 je Jahr: 2022-01..03, 2023-01..03. AAA wechselt ab Rennen 4 (2023-02) zu T2 (wie Tsunoda 2025),
+    # CCC fährt 2023-01 kurz für T1 und kehrt zurück (wie Lawson 2025), BBB bleibt.
+    df = make_synthetic(n_races=6, switch={"AAA": ("T2", 4)})
+    df.loc[(df["driver"] == "CCC") & (df["race_id"] == "2023-01"), "team"] = "T1"
+    laps = df[df["year"] == 2023]
+    moved = pd.Series(moved_team(laps, df, 2023), index=laps.index)
+    by = laps.assign(m=moved).groupby(["driver", "race_id"])["m"].all()
+    assert not by[("AAA", "2023-01")] and by[("AAA", "2023-02")] and by[("AAA", "2023-03")]
+    assert by[("CCC", "2023-01")] and not by[("CCC", "2023-02")]
+    assert not by.loc["BBB"].any()
+
+
+def test_moved_team_driver_without_previous_year_is_false():
+    df = make_synthetic(n_races=6)
+    df = df[~((df["driver"] == "DDD") & (df["year"] == 2022))]
+    laps = df[df["year"] == 2023]
+    assert not moved_team(laps, df, 2023)[(laps["driver"] == "DDD").to_numpy()].any()
