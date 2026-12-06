@@ -8,7 +8,7 @@ import warnings
 
 from src.config import RESULT_DIR
 from src.dataset import (eligible_drivers, feature_matrix, load_features, nuisance_matrix, prepare,
-                         subtract_team_mean)
+                         team_relative)
 from src.results import cached
 from src.tuning import EXTENSIONS, GRIDS, NUISANCE_GRIDS, pick_tuning_races, tune
 
@@ -29,11 +29,12 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    df = prepare(load_features())
-    df = df[df["driver"].isin(eligible_drivers(df))].reset_index(drop=True)
+    base = prepare(load_features())
+    drivers = eligible_drivers(base)
+    df = base[base["driver"].isin(drivers)].reset_index(drop=True)
     races = pick_tuning_races(df)                    # vor dem Teamabzug wählen: dieselben Rennen wie sonst
-    if a.team_relative:
-        df = subtract_team_mean(df).reset_index(drop=True)
+    if a.team_relative:                              # Teammittel über alle Fahrer, wie in run_stage_b
+        df = team_relative(base, drivers)
     X = nuisance_matrix(df) if a.nuisance else feature_matrix(df)
     y = df["driver"].to_numpy()
     print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer, {len(races)} Tuning-Rennen, n_jobs={n_jobs}", flush=True)

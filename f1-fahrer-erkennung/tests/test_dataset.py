@@ -272,3 +272,15 @@ def test_subtract_team_mean_drops_single_driver_teams():
     assert (out["team_n_drivers"] >= 2).all()
     kept = subtract_team_mean(df, drop_single=False)
     assert ((kept["race_id"] == "2022-01") & (kept["team"] == "T1")).sum() == 20
+
+
+def test_team_relative_keeps_driver_with_ineligible_teammate():
+    # Review: Teammittel über alle Fahrer bilden (das Auto), erst danach auf die geeigneten Fahrer filtern
+    from src.dataset import subtract_team_mean, team_relative
+    df = make_synthetic(n_races=4)
+    out = team_relative(df, ["AAA", "CCC", "DDD"])                    # BBB (Teamkollege von AAA) nicht geeignet
+    assert set(out["driver"]) == {"AAA", "CCC", "DDD"} and (out["driver"] == "AAA").sum() == 80
+    full = subtract_team_mean(df)
+    col = feature_columns()[0]
+    assert np.allclose(out.loc[out["driver"] == "AAA", col].to_numpy(), full.loc[full["driver"] == "AAA", col].to_numpy())
+    assert out.index.equals(pd.RangeIndex(len(out)))

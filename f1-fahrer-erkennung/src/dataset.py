@@ -70,6 +70,13 @@ def subtract_team_mean(df: pd.DataFrame, drop_single: bool = True) -> pd.DataFra
     return out
 
 
+def team_relative(df: pd.DataFrame, drivers) -> pd.DataFrame:
+    """Teamrelative Merkmale für die Fahrer `drivers`: das Teammittel über alle Fahrer des Teams im
+    Rennen abziehen (das Auto, auch mit einem nicht geeigneten Teamkollegen), erst danach filtern."""
+    out = subtract_team_mean(df)
+    return out[out["driver"].isin(set(drivers))].reset_index(drop=True)
+
+
 def subtract_race_trend(df: pd.DataFrame) -> pd.DataFrame:
     """Pro Rennen eine Gerade über die Rundennummer abziehen: Rennmittel plus Kraftstoff-Trend.
 

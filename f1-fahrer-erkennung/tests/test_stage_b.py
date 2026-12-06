@@ -112,3 +112,13 @@ def test_within_team_is_coin_flip_without_driver_signal():
     r = run_stage_b(only_team, _lda(), "loro", min_laps=10)["lda"]
     assert 0.3 < r.within_team_accuracy < 0.7 and r.team_accuracy > 0.9
     assert "within_team_accuracy" in results_table({"lda": r}).columns
+
+
+def test_within_team_counts_only_teams_with_two_drivers():
+    # Review: mit nur einem Fahrer des Teams im Rennen ist pred_in_team trivial richtig und zählt nicht
+    df = subtract_race_mean(make_synthetic(n_races=8, races_per_year=4, driver_signal=0.0, team_signal=3.0))
+    df = df[~((df["driver"] == "BBB") & df["race_id"].isin(["2022-01", "2022-02", "2023-01", "2023-02"]))]
+    r = run_stage_b(df, _lda(), "loro", min_laps=10)["lda"]
+    p = r.predictions
+    two = p.groupby(["race_id", "team"])["driver"].transform("nunique") >= 2
+    assert r.within_team_accuracy == pytest.approx((p.loc[two, "pred_in_team"] == p.loc[two, "driver"]).mean())

@@ -63,6 +63,13 @@ def stage_b_splits(df: pd.DataFrame, split: Split, skip_races: Iterable[str] = (
         yield train, test
 
 
+def _within_team(p: pd.DataFrame) -> float:
+    """Anteil richtig, wenn nur zwischen den Fahrern des eigenen Teams im Rennen gewählt wird; nur Teams
+    mit mindestens zwei Fahrern im Rennen (mit einem ist die Wahl trivial)."""
+    two = p.groupby(["race_id", "team"])["driver"].transform("nunique") >= 2
+    return float((p.loc[two, "pred_in_team"] == p.loc[two, "driver"]).mean())
+
+
 def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split, use: Use = "telemetry",
                 min_laps: int = MIN_LAPS_PER_DRIVER, channels: tuple[str, ...] | None = None,
                 skip_races: Iterable[str] = (), n_jobs: int = 1) -> dict[str, StageBResult]:
@@ -93,7 +100,7 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
             model=name, split=split, use=use, accuracy=r.accuracy, top3=r.top3,
             team_accuracy=float(np.mean(rows["team"].to_numpy() == np.array(pred_team))),
             balanced_accuracy=float(pd.Series(r.y_true == r.y_pred).groupby(r.y_true).mean().mean()),
-            within_team_accuracy=float(np.mean(np.array(in_team) == r.y_true)),
+            within_team_accuracy=_within_team(predictions),
             chance=chance_level(r.y_true), n_classes=len(train_classes), n_skipped=r.n_skipped,
             confusion=pd.crosstab(pd.Series(r.y_true, name="driver"), pd.Series(r.y_pred, name="pred")),
             predictions=predictions)

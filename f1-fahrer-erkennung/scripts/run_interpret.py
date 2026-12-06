@@ -18,7 +18,7 @@ import pandas as pd
 from sklearn.base import clone
 
 from src.config import RESULT_DIR
-from src.dataset import eligible_drivers, feature_matrix, load_features, prepare, subtract_team_mean
+from src.dataset import eligible_drivers, feature_matrix, load_features, prepare, team_relative
 from src.interpret import importance_by_section, learning_curve_by_seasons, lda_projection
 from src.models import make_models
 from src.tuning import pick_tuning_races
@@ -27,9 +27,8 @@ MAX_JOBS = 25
 SECTIONS = ["importance", "lasso", "curve", "projection"]
 
 
-def importance(df, n_jobs):
+def importance(df, teamrel, n_jobs):
     forest = make_models(n_jobs=n_jobs)["forest"]
-    teamrel = subtract_team_mean(df)
     out = None
     for tag, data, target in (("driver", df, "driver"), ("team", df, "team"), ("teamrel", teamrel, "driver")):
         t0 = time.perf_counter()
@@ -65,7 +64,7 @@ def main() -> None:
     for section in a.sections:
         t0 = time.perf_counter()
         if section == "importance" and not (RESULT_DIR / "importance_forest.csv").exists():
-            importance(df, n_jobs).to_csv(RESULT_DIR / "importance_forest.csv", index=False)
+            importance(df, team_relative(base, eligible_drivers(base)), n_jobs).to_csv(RESULT_DIR / "importance_forest.csv", index=False)
         elif section == "lasso" and not (RESULT_DIR / "lasso_coef.csv").exists():
             summary, by_driver = lasso(df)
             by_driver.to_csv(RESULT_DIR / "lasso_coef_by_driver.csv", index=False)
