@@ -18,7 +18,7 @@ from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.aufteilung import pruefe_keine_ueberschneidung
-from src.stage_a import run_stage_a, summarize_stage_a
+from src.stufe_a import stufe_a_rechnen, stufe_a_zusammenfassen
 
 # Namen wie in modelle_erzeugen: make_pipeline benennt die Schritte nach der Klasse in Kleinbuchstaben.
 GRIDS: dict[str, dict | list[dict]] = {
@@ -179,8 +179,8 @@ def tune_stage_a(name: str, df: pd.DataFrame, tuning_races: list[str], mode: str
     for params in ParameterGrid(stage_a_grid(name, mode) if grid is None else grid):
         t0 = time.perf_counter()
         model = modelle_erzeugen()[name].set_params(**params)
-        table = run_stage_a(df, {name: model}, mode, test_races=tuning_races, n_jobs=n_jobs)
-        s = summarize_stage_a(table, mode)
+        table = stufe_a_rechnen(df, {name: model}, mode, nur_testen=tuning_races, prozesse=n_jobs)
+        s = stufe_a_zusammenfassen(table, mode)
         rec = s.loc[name] if name in s.index else pd.Series({"n_duels": 0, "mean_acc": np.nan, "mean_auc": np.nan})
         rows.append({**params, "mean_acc": rec["mean_acc"], "mean_auc": rec["mean_auc"],
                      "n_duels": int(rec["n_duels"]), "seconds": time.perf_counter() - t0})

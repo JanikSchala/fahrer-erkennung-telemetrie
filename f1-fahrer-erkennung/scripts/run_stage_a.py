@@ -11,7 +11,7 @@ import warnings
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
 from src.results import cached
-from src.stage_a import run_stage_a, summarize_stage_a
+from src.stufe_a import stufe_a_rechnen, stufe_a_zusammenfassen
 from src.tuning import STAGE_A_GRIDS, pick_tuning_races, tuned_models
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -34,11 +34,11 @@ def main() -> None:
             raise SystemExit(f"Tuning fehlt für {mode}: {missing} (scripts/run_tuning_stage_a.py)")
         t0 = time.perf_counter()
         table = cached(ERGEBNISORDNER / f"stage_a_{mode}.csv",
-                       lambda: run_stage_a(df, tuned_models(f"tuning_stage_a_{mode}_", score="mean_acc"), mode,
-                                           skip_races=tuning_races, n_jobs=n_jobs),
+                       lambda: stufe_a_rechnen(df, tuned_models(f"tuning_stage_a_{mode}_", score="mean_acc"), mode,
+                                           nie_testen=tuning_races, prozesse=n_jobs),
                        recompute=a.recompute)
         print(f"\n== {mode} ({time.perf_counter() - t0:.0f} s) ==\n"
-              f"{summarize_stage_a(table, mode).round(3).to_string()}", flush=True)
+              f"{stufe_a_zusammenfassen(table, mode).round(3).to_string()}", flush=True)
 
 
 if __name__ == "__main__":
