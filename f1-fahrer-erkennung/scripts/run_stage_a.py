@@ -10,7 +10,7 @@ import warnings
 
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
-from src.results import cached
+from src.ergebnisse import zwischengespeichert
 from src.stufe_a import stufe_a_rechnen, stufe_a_zusammenfassen
 from src.einstellungen_waehlen import GITTER_STUFE_A, tuning_rennen_waehlen, modelle_mit_besten_einstellungen
 
@@ -33,10 +33,10 @@ def main() -> None:
         if missing:                                    # sonst stille Rückkehr zu den Stufe-B-Einstellungen
             raise SystemExit(f"Tuning fehlt für {mode}: {missing} (scripts/run_tuning_stage_a.py)")
         t0 = time.perf_counter()
-        table = cached(ERGEBNISORDNER / f"stage_a_{mode}.csv",
+        table = zwischengespeichert(ERGEBNISORDNER / f"stage_a_{mode}.csv",
                        lambda: stufe_a_rechnen(df, modelle_mit_besten_einstellungen(f"tuning_stage_a_{mode}_", kennzahl="mean_acc"), mode,
                                            nie_testen=tuning_races, prozesse=n_jobs),
-                       recompute=a.recompute)
+                       neu_rechnen=a.recompute)
         print(f"\n== {mode} ({time.perf_counter() - t0:.0f} s) ==\n"
               f"{stufe_a_zusammenfassen(table, mode).round(3).to_string()}", flush=True)
 

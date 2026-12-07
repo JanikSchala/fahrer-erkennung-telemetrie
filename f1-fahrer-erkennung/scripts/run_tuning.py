@@ -9,7 +9,7 @@ import warnings
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import (geeignete_fahrer, merkmalsmatrix, merkmale_laden, kontrollmatrix, aufbereiten,
                          teamrelative_merkmale)
-from src.results import cached
+from src.ergebnisse import zwischengespeichert
 from src.einstellungen_waehlen import GITTER_NACHTRAG, GITTER, GITTER_KONTROLLMODELL, tuning_rennen_waehlen, einstellungen_bewerten
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -45,8 +45,8 @@ def main() -> None:
         grid = grids[name] if (a.nuisance or a.extend) else None
         prefix = "tuning_nuisance_" if a.nuisance else "tuning_teamrel_" if a.team_relative else "tuning_"
         suffix = "_ext" if a.extend else ""
-        table = cached(ERGEBNISORDNER / f"{prefix}{name}{suffix}.csv",
-                       lambda: einstellungen_bewerten(name, X, y, df, races, gitter=grid, prozesse=n_jobs), recompute=a.recompute)
+        table = zwischengespeichert(ERGEBNISORDNER / f"{prefix}{name}{suffix}.csv",
+                       lambda: einstellungen_bewerten(name, X, y, df, races, gitter=grid, prozesse=n_jobs), neu_rechnen=a.recompute)
         print(f"\n== {name} ==\n{table.head(5).to_string()}", flush=True)
 
 
