@@ -19,8 +19,9 @@ def zwischengespeichert(pfad: Path, berechnen: Callable[[], pd.DataFrame], neu_r
 
 
 # Woher eine Ergebnisdatei kommt: Anfang des Dateinamens → Skript oder Notebook, das sie schreibt.
-# Die erste passende Zeile gilt, deshalb stehen längere Anfänge vor kürzeren (tuning_stage_a_ vor tuning_).
+# Die erste passende Zeile gilt, deshalb stehen längere Anfänge vor kürzeren (tuning_stage_a_ und tuning_cnn vor tuning_).
 HERKUNFT = {"prepared.parquet": "Notebook 02, schreibt data/prepared.parquet", "tuning_stage_a_": "scripts.rechne_tuning_stufe_a",
+            "tuning_cnn": "scripts.rechne_tuning_cnn", "cnn_": "scripts.rechne_cnn_pruefungen",
             "tuning_": "scripts.rechne_tuning",
             "stage_a_": "scripts.rechne_stufe_a", "stage_b_": "scripts.rechne_stufe_b", "confusion_": "Notebook 04",
             "stage_c_rest": "Notebook 05", "stage_c.csv": "Notebook 05", "stage_c_": "scripts.rechne_stufe_c",

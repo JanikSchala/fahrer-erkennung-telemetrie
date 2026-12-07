@@ -4,6 +4,7 @@ Eingabe ist die übliche Merkmalsmatrix; das Netz sieht davon die vier Kanäle (
 mit je 400 Rasterpunkten. torch wird erst beim Trainieren geladen, damit das Projekt ohne torch läuft
 (requirements-cnn.txt). Gerechnet wird auf dem Server mit GPU; lokal laufen nur die Tests mit winzigen Netzen.
 """
+import os
 from pathlib import Path
 
 import numpy as np
@@ -14,6 +15,19 @@ from src.konstanten import ERGEBNISORDNER, KANAELE, RASTERPUNKTE, ZUFALLSSTARTWE
 
 KANALWERTE = len(KANAELE) * RASTERPUNKTE          # 1600: die Rasterpunkte aller Kanäle
 STAPEL_BEI_VORHERSAGE = 2048
+HOECHSTENS_GPU_PROZESSE = 3      # so viele Prozesse teilen sich höchstens eine GPU (Vorgabe: eine der vier GPUs)
+
+
+def rauchtest() -> bool:
+    """CNN_RAUCHTEST=1: kurzer Probelauf der Skripte (jede 5. Runde, eine Epoche), um Fehler vor dem langen Lauf zu finden."""
+    return os.environ.get("CNN_RAUCHTEST") == "1"
+
+
+def fuer_rauchtest_ausduennen(runden: pd.DataFrame) -> pd.DataFrame:
+    """Im Rauchtest jede 5. Runde je Rennen und Fahrer behalten, sonst die Runden unverändert."""
+    if not rauchtest():
+        return runden
+    return runden[runden.groupby(["race_id", "driver"]).cumcount() % 5 == 0].reset_index(drop=True)
 
 
 def rundenprofile(merkmale: np.ndarray) -> np.ndarray:
@@ -115,10 +129,11 @@ class CnnKlassifikator(ClassifierMixin, BaseEstimator):
         netz = _netz_bauen(*self.bauplan_).to(geraet)
         optimierer = torch.optim.AdamW(netz.parameters(), lr=1e-3, weight_decay=1e-2)
         stapel_je_epoche = int(np.ceil(len(y) / self.stapelgroesse))
+        epochen = 1 if rauchtest() else self.epochen
         zeitplan = torch.optim.lr_scheduler.OneCycleLR(optimierer, max_lr=self.lernrate,
-                                                       total_steps=self.epochen * stapel_je_epoche)
+                                                       total_steps=epochen * stapel_je_epoche)
         verlust = nn.CrossEntropyLoss(label_smoothing=0.1)
-        for epoche in range(self.epochen):
+        for epoche in range(epochen):
             netz.train()
             staerke = self.gegen_team * min(1.0, epoche / 10)      # Bestrafung langsam einschalten
             reihenfolge = torch.tensor(zufall.permutation(len(y)), device=geraet)
@@ -138,6 +153,7 @@ class CnnKlassifikator(ClassifierMixin, BaseEstimator):
                 zeitplan.step()
         netz.eval()
         self.netz_ = netz.cpu()
+        self.epochen_gelaufen_ = epochen
         return self
 
     def predict_proba(self, X) -> np.ndarray:

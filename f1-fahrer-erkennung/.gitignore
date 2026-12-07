@@ -12,3 +12,6 @@ docs/uebersicht/
 data/*.out
 data/linien_probelauf_*.parquet
 data/cnn_probelauf/
+
+# Protokoll des CNN-Nachtlaufs auf dem Server
+cnn_nachtlauf.log

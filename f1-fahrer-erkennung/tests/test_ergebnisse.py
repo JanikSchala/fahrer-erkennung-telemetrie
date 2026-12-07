@@ -39,3 +39,11 @@ def test_fehlende_dateien_der_erweiterung_nennen_ihre_skripte(tmp_path):
     with pytest.raises(FileNotFoundError) as fehler:
         vorhanden_oder_fehler("explore_ext_cross.csv", "explore_traffic.csv", ergebnisordner=tmp_path)
     assert "scripts.erweiterung_daten" in str(fehler.value) and "scripts.erweiterung_verkehr" in str(fehler.value)
+
+
+def test_herkunft_kennt_die_cnn_dateien(tmp_path):
+    with pytest.raises(FileNotFoundError) as fehler:
+        vorhanden_oder_fehler("tuning_cnn.csv", "cnn_pruefungen.csv", "stage_b_loro_cnn.csv", ergebnisordner=tmp_path)
+    text = str(fehler.value)
+    assert "scripts.rechne_tuning_cnn" in text and "scripts.rechne_cnn_pruefungen" in text
+    assert "scripts.rechne_stufe_b" in text

@@ -7,6 +7,8 @@ teamrel (teamrelative Merkmale, LORO und Saison, Einstellungen aus tuning_teamre
 Je Abschnitt und Modell results/stage_b_<kennung>_<modell>.csv (eine Zeile) und für die Hauptläufe
 results/stage_b_pred_<kennung>_<modell>.csv (Vorhersage je Testrunde). Fertiges wird nicht neu gerechnet.
 Tuning-Rennen sind nie Testrennen.
+Mit --mit-cnn rechnen main, season und teamrel nur das 1D-CNN (Dateien stage_b_<kennung>_cnn.csv, Einstellungen
+aus results/tuning_cnn.csv, höchstens 3 Prozesse auf einer GPU); die übrigen Modelle bleiben unberührt.
 """
 import argparse
 import time
@@ -19,6 +21,7 @@ from sklearn.model_selection import train_test_split
 from src.aufbereitung import (aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix, raster_vergroebern,
                               teammittel_abziehen)
 from src.bewertung import ueber_aufteilungen_bewerten
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
 from src.einstellungen_waehlen import GITTER_KONTROLLMODELL, modelle_mit_besten_einstellungen, tuning_rennen_waehlen
 from src.konstanten import ERGEBNISORDNER
 from src.modelle import mit_gleich_gewichteten_fahrern, modelle_erzeugen
@@ -56,13 +59,19 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("abschnitte", nargs="*", default=ABSCHNITTE)
     parser.add_argument("--prozesse", type=int, default=8)
+    parser.add_argument("--mit-cnn", action="store_true", help="main, season, teamrel nur mit dem 1D-CNN")
     argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_PROZESSE))
+    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_GPU_PROZESSE if argumente.mit_cnn else HOECHSTENS_PROZESSE))
     warnings.filterwarnings("ignore")
 
     rohdaten = merkmale_laden()
     runden = aufbereiten(rohdaten)
     tuning_rennen = tuning_rennen_waehlen(runden[runden["driver"].isin(geeignete_fahrer(runden))])
+    if argumente.mit_cnn:
+        if set(argumente.abschnitte) - {"main", "season", "teamrel"}:
+            raise SystemExit("--mit-cnn gibt es nur für main, season und teamrel")
+        runden = fuer_rauchtest_ausduennen(runden)
+        nur_cnn = {"cnn": cnn_mit_besten_einstellungen()}
     print(f"{len(runden)} Runden, {len(tuning_rennen)} Tuning-Rennen nie im Test, prozesse={prozesse}", flush=True)
     modelle = modelle_erzeugen()
     kontrollmodelle = {name: modell for name, modell in modelle_mit_besten_einstellungen("tuning_nuisance_").items()
@@ -71,7 +80,18 @@ def main() -> None:
 
     for abschnitt in argumente.abschnitte:
         print(f"\n== {abschnitt} ==", flush=True)
-        if abschnitt == "main":
+        if argumente.mit_cnn:
+            if abschnitt == "main":
+                stufe_b_speichern("loro", runden, nur_cnn, "loro", tuning_rennen, prozesse, vorhersagen_speichern=True)
+            elif abschnitt == "season":
+                stufe_b_speichern("season", runden, nur_cnn, "season", tuning_rennen, prozesse, vorhersagen_speichern=True)
+            else:                                      # teamrel: CNN-Einstellungen aus dem Tuning ohne Teamabzug
+                teamrelativ = teammittel_abziehen(runden).reset_index(drop=True)
+                stufe_b_speichern("loro_teamrel", teamrelativ, nur_cnn, "loro", tuning_rennen, prozesse,
+                                  vorhersagen_speichern=True)
+                stufe_b_speichern("season_teamrel", teamrelativ, nur_cnn, "season", tuning_rennen, prozesse,
+                                  vorhersagen_speichern=True)
+        elif abschnitt == "main":
             reihenfolge = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
             stufe_b_speichern("loro", runden, {name: modelle[name] for name in reihenfolge}, "loro", tuning_rennen,
                               prozesse, vorhersagen_speichern=True)

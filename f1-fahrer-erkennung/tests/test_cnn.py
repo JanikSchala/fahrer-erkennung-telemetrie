@@ -178,3 +178,73 @@ def test_cnn_mit_besten_einstellungen_liest_die_beste_zeile(tmp_path):
     standard = CnnKlassifikator()
     ohne = cnn_mit_besten_einstellungen(tmp_path / "leer")
     assert (ohne.breite, ohne.epochen, ohne.verschiebung) == (standard.breite, standard.epochen, standard.verschiebung)
+
+
+def test_stufe_b_speichern_mit_cnn_schreibt_die_cnn_dateien(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    import scripts.rechne_stufe_b as rechne_stufe_b
+    from src.cnn import CnnKlassifikator
+    monkeypatch.setattr(rechne_stufe_b, "ERGEBNISORDNER", tmp_path)
+    runden = rennmittel_abziehen(kuenstliche_runden(fahrersignal=3.0))
+    rechne_stufe_b.stufe_b_speichern("loro", runden, {"cnn": CnnKlassifikator(breite=1, epochen=2, geraet="cpu")},
+                                      "loro", nie_testen=[], prozesse=1, vorhersagen_speichern=True, mindestrunden=10)
+    assert sorted(datei.name for datei in tmp_path.iterdir()) == ["stage_b_loro_cnn.csv", "stage_b_pred_loro_cnn.csv"]
+
+
+def test_nachtlauf_ruft_alle_schritte_in_reihenfolge_auf():
+    quelltext = (PROJEKTORDNER / "scripts" / "cnn_nachtlauf.sh").read_text(encoding="utf-8")
+    schritte = ["scripts.rechne_tuning_cnn", "scripts.rechne_stufe_b", "scripts.rechne_stufe_c",
+                "scripts.rechne_stufe_a", "scripts.rechne_cnn_pruefungen"]
+    stellen = [quelltext.find(schritt) for schritt in schritte]
+    assert all(stelle >= 0 for stelle in stellen) and stellen == sorted(stellen), stellen
+    assert "--mit-cnn" in quelltext and "CUDA_VISIBLE_DEVICES" in quelltext and "FERTIG" in quelltext
+    assert "ABBRUCH" in quelltext                       # ohne Tuning keine weiteren Schritte
+
+
+def test_rauchtest_duennt_aus_und_kuerzt_das_training(monkeypatch):
+    pytest.importorskip("torch")
+    from src.cnn import CnnKlassifikator, fuer_rauchtest_ausduennen
+    runden, merkmale, fahrer = _daten()
+    assert len(fuer_rauchtest_ausduennen(runden)) == len(runden)          # ohne CNN_RAUCHTEST unverändert
+    monkeypatch.setenv("CNN_RAUCHTEST", "1")
+    duenn = fuer_rauchtest_ausduennen(runden)
+    assert 0 < len(duenn) < len(runden) / 3 and set(duenn["race_id"]) == set(runden["race_id"])
+    modell = CnnKlassifikator(breite=1, epochen=50, geraet="cpu").fit(merkmale[:300], fahrer[:300])
+    assert modell.epochen_gelaufen_ == 1
+
+
+def _winziges_cnn(**weitere):
+    from src.cnn import CnnKlassifikator
+    return CnnKlassifikator(breite=1, epochen=2, geraet="cpu", **weitere)
+
+
+def test_pruefungen_liefern_alle_varianten(monkeypatch):
+    pytest.importorskip("torch")
+    import scripts.rechne_cnn_pruefungen as pruefungen
+    monkeypatch.setattr(pruefungen, "cnn_mit_besten_einstellungen", _winziges_cnn)
+    runden = rennmittel_abziehen(kuenstliche_runden(anzahl_rennen=12, runden_je_fahrer=10, fahrersignal=3.0,
+                                                    wechsel={"AAA": ("T2", 9)}))
+    tabelle, karte = pruefungen.pruefungen_rechnen(runden, ["2022-01", "2023-01"], prozesse=1)
+    assert list(tabelle.columns) == ["check", "variant", "accuracy", "accuracy_in_team", "n_test"]
+    loro = set(tabelle.loc[tabelle["check"] == "loro", "variant"])
+    assert loro == {"basis", "geglaettet", "ohne_speed", "ohne_throttle", "ohne_brake", "ohne_gear",
+                    "gegen_team_0.3", "gegen_team_1.0"}
+    saison = tabelle[tabelle["check"] == "season_switch"]
+    assert set(saison["variant"]) == {f"{name}_{gruppe}" for name in ("basis", "gegen_team_0.3", "gegen_team_1.0")
+                                      for gruppe in ("same_team", "new_team")}
+    assert saison.loc[saison["variant"] == "basis_new_team", "n_test"].iloc[0] == 30   # AAA, 3 Rennen 2025 × 10
+    assert tabelle["accuracy"].between(0, 1).all()
+    assert (tabelle.loc[tabelle["check"] == "loro", "n_test"] == 10 * 10 * runden["driver"].nunique()).all()
+    assert karte.shape == (400, 5) and list(karte.columns)[1:] == ["speed", "throttle", "brake", "gear"]
+
+
+def test_cnn_laeuft_in_stufe_a_und_stufe_c():
+    pytest.importorskip("torch")
+    from src.stufe_a import stufe_a_rechnen
+    from src.stufe_c import stufe_c_rechnen
+    runden = rennmittel_abziehen(kuenstliche_runden(fahrersignal=3.0))
+    tabelle = stufe_a_rechnen(runden, {"cnn": _winziges_cnn()}, "same_race_halves")
+    assert (tabelle["model"] == "cnn").all() and (tabelle["status"] == "ok").any()
+    wechsel = rennmittel_abziehen(kuenstliche_runden(fahrersignal=3.0, wechsel={"AAA": ("T2", 3)}))
+    ergebnis = stufe_c_rechnen(wechsel, "cnn", mindestrunden=10, modell=_winziges_cnn(), rennen_gruppen=3)
+    assert len(ergebnis) >= 1 and (ergebnis["model"] == "cnn").all()
