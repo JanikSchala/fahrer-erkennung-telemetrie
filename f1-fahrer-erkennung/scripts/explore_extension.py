@@ -18,7 +18,7 @@ from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
-from src.stage_b import results_table, run_stage_b
+from src.stufe_b import ergebnistabelle, stufe_b_rechnen
 from src.stage_c import find_switchers, moved_team, run_stage_c
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 
@@ -33,8 +33,8 @@ def era_b(n_jobs):
     skip = tuning_rennen_waehlen(e[e["driver"].isin(geeignete_fahrer(e))])
     print(f"{len(e)} Runden, {len(geeignete_fahrer(e))} Fahrer", flush=True)
     models = modelle_erzeugen()
-    res = run_stage_b(e, {n: models[n] for n in LINEAR}, "loro", skip_races=skip, n_jobs=n_jobs)
-    return results_table(res)
+    res = stufe_b_rechnen(e, {n: models[n] for n in LINEAR}, "loro", nie_testen=skip, prozesse=n_jobs)
+    return ergebnistabelle(res)
 
 
 def era_c(n_jobs):

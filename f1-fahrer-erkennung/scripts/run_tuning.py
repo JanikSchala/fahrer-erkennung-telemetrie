@@ -33,7 +33,7 @@ def main() -> None:
     drivers = geeignete_fahrer(base)
     df = base[base["driver"].isin(drivers)].reset_index(drop=True)
     races = tuning_rennen_waehlen(df)                    # vor dem Teamabzug wählen: dieselben Rennen wie sonst
-    if a.team_relative:                              # Teammittel über alle Fahrer, wie in run_stage_b
+    if a.team_relative:                              # Teammittel über alle Fahrer, wie in stufe_b_rechnen
         df = teamrelative_merkmale(base, drivers)
     X = kontrollmatrix(df) if a.nuisance else merkmalsmatrix(df)
     y = df["driver"].to_numpy()

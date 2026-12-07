@@ -19,7 +19,7 @@ from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import raster_vergroebern, geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teammittel_abziehen
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen, mit_gleich_gewichteten_fahrern
-from src.stage_b import results_table, run_stage_b
+from src.stufe_b import ergebnistabelle, stufe_b_rechnen
 from src.einstellungen_waehlen import GITTER_KONTROLLMODELL, tuning_rennen_waehlen, modelle_mit_besten_einstellungen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -37,10 +37,10 @@ def store(tag, df, models, split, skip, n_jobs, preds=False, **kw):
             print(f"  {tag}/{name}: vorhanden", flush=True)
             continue
         t0 = time.perf_counter()
-        res = run_stage_b(df, {name: model}, split, skip_races=skip, n_jobs=n_jobs, **kw)
-        table = results_table(res).assign(tag=tag, seconds=time.perf_counter() - t0)
+        res = stufe_b_rechnen(df, {name: model}, split, nie_testen=skip, prozesse=n_jobs, **kw)
+        table = ergebnistabelle(res).assign(tag=tag, seconds=time.perf_counter() - t0)
         if preds:
-            res[name].predictions.to_csv(ERGEBNISORDNER / f"stage_b_pred_{tag}_{name}.csv", index=False)
+            res[name].vorhersagen.to_csv(ERGEBNISORDNER / f"stage_b_pred_{tag}_{name}.csv", index=False)
         table.to_csv(path, index=False)
         r = table.iloc[0]
         print(f"  {tag}/{name}: Fahrer {r.accuracy:.3f}, Team {r.team_accuracy:.3f}, Top-3 {r.top3:.3f}, "
@@ -72,10 +72,10 @@ def main() -> None:
             store("loro_balanced", base, {n: mit_gleich_gewichteten_fahrern(models[n]) for n in ("lda", "logreg_l2", "forest")},
                   "loro", skip, n_jobs, preds=True)
         elif section == "nuisance":
-            store("loro_nuisance", base, nuisance, "loro", skip, n_jobs, preds=True, use="nuisance")
+            store("loro_nuisance", base, nuisance, "loro", skip, n_jobs, preds=True, merkmalsart="nuisance")
         elif section == "season":
             store("season", base, models, "season", skip, n_jobs, preds=True)
-            store("season_nuisance", base, nuisance, "season", skip, n_jobs, preds=True, use="nuisance")
+            store("season_nuisance", base, nuisance, "season", skip, n_jobs, preds=True, merkmalsart="nuisance")
         elif section == "shuffle":
             path = ERGEBNISORDNER / "stage_b_shuffle_logreg_l2.csv"
             if not path.exists():
@@ -87,7 +87,7 @@ def main() -> None:
                 print(f"  shuffle/logreg_l2: {r.genauigkeit:.3f}", flush=True)
         elif section == "channels":
             for label, chans in CHANNEL_SETS.items():
-                store(f"channels_{label}", base, l2, "group10", skip, n_jobs, channels=chans)
+                store(f"channels_{label}", base, l2, "group10", skip, n_jobs, kanaele=chans)
         elif section == "grid":
             for g in (100, 200):
                 store(f"grid_{g}", raster_vergroebern(base, g), l2, "group10", skip, n_jobs)

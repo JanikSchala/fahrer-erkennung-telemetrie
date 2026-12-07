@@ -15,7 +15,7 @@ from src.konstanten import DATENORDNER, ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
-from src.stage_b import stage_b_splits
+from src.stufe_b import aufteilungen_stufe_b
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -42,7 +42,7 @@ def main() -> None:
     df = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
     X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     gap = df["gap_ahead_s"].to_numpy()
-    folds = list(stage_b_splits(df, "loro", skip))
+    folds = list(aufteilungen_stufe_b(df, "loro", skip))
     print(f"{len(df)} Runden, {len(folds)} Testrennen, n_jobs={n_jobs}", flush=True)
 
     models = modelle_erzeugen()
