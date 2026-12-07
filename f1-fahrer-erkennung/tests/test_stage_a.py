@@ -1,11 +1,11 @@
 from src.aufbereitung import rennmittel_abziehen
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.stage_a import run_stage_a, summarize_stage_a, teammate_pairs
 from tests.kuenstliche_daten import kuenstliche_runden
 
 
 def _l2():
-    return {"logreg_l2": make_models()["logreg_l2"]}
+    return {"logreg_l2": modelle_erzeugen()["logreg_l2"]}
 
 
 def test_teammate_pairs_count():

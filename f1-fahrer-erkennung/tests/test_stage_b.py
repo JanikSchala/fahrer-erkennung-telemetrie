@@ -2,14 +2,14 @@ import numpy as np
 import pytest
 
 from src.aufbereitung import merkmalsmatrix, rennmittel_abziehen
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.stage_b import results_table, run_stage_b, stage_b_splits
 from src.aufteilung import pruefe_keine_ueberschneidung
 from tests.kuenstliche_daten import kuenstliche_runden
 
 
 def _lda():
-    return {"lda": make_models()["lda"]}
+    return {"lda": modelle_erzeugen()["lda"]}
 
 
 def test_stage_b_signal_and_team_effect():
@@ -23,7 +23,7 @@ def test_stage_b_signal_and_team_effect():
 
 def test_nuisance_control_stays_near_chance():
     df = rennmittel_abziehen(kuenstliche_runden(fahrersignal=2.0))
-    r = run_stage_b(df, {"forest": make_models()["forest"]}, "loro", use="nuisance", min_laps=10)["forest"]
+    r = run_stage_b(df, {"forest": modelle_erzeugen()["forest"]}, "loro", use="nuisance", min_laps=10)["forest"]
     assert r.accuracy < 0.4
 
 

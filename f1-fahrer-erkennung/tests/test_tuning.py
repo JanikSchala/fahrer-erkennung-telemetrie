@@ -1,7 +1,7 @@
 import numpy as np
 
 from src.aufbereitung import merkmalsmatrix
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.aufteilung import pruefe_keine_ueberschneidung
 from src.tuning import EXTENSIONS, GRIDS, evaluation_splits, pick_tuning_races, tune, tuning_splits
 from tests.kuenstliche_daten import kuenstliche_runden
@@ -34,7 +34,7 @@ def test_tuning_and_evaluation_races_never_overlap_as_test():
 
 
 def test_grids_only_name_existing_parameters():
-    models = make_models()
+    models = modelle_erzeugen()
     assert set(GRIDS) == set(models) and set(EXTENSIONS) <= set(models)
     for name, grid in list(GRIDS.items()) + list(EXTENSIONS.items()):
         valid = models[name].get_params()
@@ -71,7 +71,7 @@ def test_models_use_best_tuning_settings():
     import pytest
     from src.konstanten import ERGEBNISORDNER
     from src.tuning import best_settings
-    models = make_models()
+    models = modelle_erzeugen()
     for name in GRIDS:
         if not (ERGEBNISORDNER / f"tuning_{name}.csv").exists():
             pytest.skip("keine Tuning-Ergebnisse")
@@ -89,7 +89,7 @@ def test_tune_stage_a_scores_only_tuning_races():
     assert len(table) == 2 and table["mean_acc"].is_monotonic_decreasing
     assert {"kneighborsclassifier__n_neighbors", "mean_acc", "mean_auc", "n_duels", "seconds"} <= set(table.columns)
     assert (table["n_duels"] == 4).all()                     # 2 Rennen x 2 Teams
-    models = make_models()
+    models = modelle_erzeugen()
     for name, g in STAGE_A_GRIDS.items():
         for gg in (g if isinstance(g, list) else [g]):
             assert all(k in models[name].get_params() for k in gg), name
@@ -106,7 +106,7 @@ def test_tuned_models_apply_settings_from_prefix(tmp_path):
     assert models["tree"].get_params()["max_depth"] == 4
     def flat(m):
         return {k: v for k, v in m.get_params().items() if "__" in k}
-    assert flat(models["lda"]) == flat(make_models()["lda"])              # ohne Datei: Standard
+    assert flat(models["lda"]) == flat(modelle_erzeugen()["lda"])              # ohne Datei: Standard
 
 
 def test_stage_a_grid_for_halves_keeps_knn_small():
@@ -118,7 +118,7 @@ def test_stage_a_grid_for_halves_keeps_knn_small():
 
 def test_stage_a_extensions_name_existing_parameters():
     from src.tuning import STAGE_A_EXTENSIONS
-    models = make_models()
+    models = modelle_erzeugen()
     for mode, grids in STAGE_A_EXTENSIONS.items():
         for name, grid in grids.items():
             for g in (grid if isinstance(grid, list) else [grid]):
@@ -127,7 +127,7 @@ def test_stage_a_extensions_name_existing_parameters():
 
 def test_nuisance_grids_name_existing_parameters():
     from src.tuning import NUISANCE_GRIDS
-    models = make_models()
+    models = modelle_erzeugen()
     assert set(NUISANCE_GRIDS) == {"forest", "logreg_l2"}
     for name, g in NUISANCE_GRIDS.items():
         assert all(k in models[name].get_params() for k in g), name

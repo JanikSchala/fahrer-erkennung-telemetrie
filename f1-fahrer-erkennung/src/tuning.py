@@ -16,11 +16,11 @@ from pathlib import Path
 
 from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.evaluate import evaluate_splits
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.aufteilung import pruefe_keine_ueberschneidung
 from src.stage_a import run_stage_a, summarize_stage_a
 
-# Namen wie in make_models: make_pipeline benennt die Schritte nach der Klasse in Kleinbuchstaben.
+# Namen wie in modelle_erzeugen: make_pipeline benennt die Schritte nach der Klasse in Kleinbuchstaben.
 GRIDS: dict[str, dict | list[dict]] = {
     "logreg_l2": {"pca__n_components": [0.8, 0.9, 0.95], "logisticregression__C": [0.003, 0.03, 0.3]},
     "logreg_l1": {"logisticregression__C": [0.01, 0.03, 0.1]},
@@ -127,7 +127,7 @@ def tune(name: str, X: np.ndarray, y: np.ndarray, df: pd.DataFrame, tuning_races
     rows = []
     for params in ParameterGrid(GRIDS[name] if grid is None else grid):
         t0 = time.perf_counter()
-        model = make_models()[name].set_params(**params)
+        model = modelle_erzeugen()[name].set_params(**params)
         res = evaluate_splits(model, X, y, list(tuning_splits(df, tuning_races)), n_jobs=n_jobs)
         rows.append({**params, "accuracy": res.accuracy, "top3": res.top3,
                      "seconds": time.perf_counter() - t0})
@@ -164,8 +164,8 @@ def best_settings(name: str, result_dir: Path = ERGEBNISORDNER, prefix: str = "t
 
 
 def tuned_models(prefix: str, result_dir: Path = ERGEBNISORDNER, score: str = "accuracy", n_jobs: int = 1) -> dict:
-    """make_models() mit den besten Einstellungen aus {prefix}<modell>.csv; ohne Datei bleibt der Standard."""
-    models = make_models(n_jobs=n_jobs)
+    """modelle_erzeugen() mit den besten Einstellungen aus {prefix}<modell>.csv; ohne Datei bleibt der Standard."""
+    models = modelle_erzeugen(prozesse=n_jobs)
     for name, model in models.items():
         if (Path(result_dir) / f"{prefix}{name}.csv").exists():
             model.set_params(**best_settings(name, result_dir, prefix, score))
@@ -178,7 +178,7 @@ def tune_stage_a(name: str, df: pd.DataFrame, tuning_races: list[str], mode: str
     rows = []
     for params in ParameterGrid(stage_a_grid(name, mode) if grid is None else grid):
         t0 = time.perf_counter()
-        model = make_models()[name].set_params(**params)
+        model = modelle_erzeugen()[name].set_params(**params)
         table = run_stage_a(df, {name: model}, mode, test_races=tuning_races, n_jobs=n_jobs)
         s = summarize_stage_a(table, mode)
         rec = s.loc[name] if name in s.index else pd.Series({"n_duels": 0, "mean_acc": np.nan, "mean_auc": np.nan})

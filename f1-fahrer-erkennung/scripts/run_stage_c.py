@@ -6,7 +6,7 @@ Training. Mit --race-folds 0 die frühere Variante (Training mit den übrigen Ru
 dann results/stage_c_samerace_<modell>.csv. Alle Gruppen aller Wechsel laufen parallel, die Modelle nacheinander.
 Mit OMP_NUM_THREADS=2 belegen 12 Prozesse etwa 24 Kerne.
 Höchstens 9 Prozesse (15 % des Servers, Vorgabe Janik). Tuning-Rennen sind nie im Test.
-Modelle mit den getunten Einstellungen aus Stufe B (make_models).
+Modelle mit den getunten Einstellungen aus Stufe B (modelle_erzeugen).
 """
 import argparse
 import time

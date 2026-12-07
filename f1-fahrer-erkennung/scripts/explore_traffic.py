@@ -14,7 +14,7 @@ import pandas as pd
 from src.konstanten import DATENORDNER, ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.evaluate import evaluate_splits
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.stage_b import stage_b_splits
 from src.tuning import pick_tuning_races
 
@@ -45,7 +45,7 @@ def main() -> None:
     folds = list(stage_b_splits(df, "loro", skip))
     print(f"{len(df)} Runden, {len(folds)} Testrennen, n_jobs={n_jobs}", flush=True)
 
-    models = make_models()
+    models = modelle_erzeugen()
     rows = []
     variants = {}
     rng = np.random.default_rng(ZUFALLSSTARTWERT)

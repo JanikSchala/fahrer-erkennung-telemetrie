@@ -18,7 +18,7 @@ from sklearn.model_selection import train_test_split
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import raster_vergroebern, geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teammittel_abziehen
 from src.evaluate import evaluate_splits
-from src.models import make_models, with_balanced_classes
+from src.modelle import modelle_erzeugen, mit_gleich_gewichteten_fahrern
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
 
@@ -59,7 +59,7 @@ def main() -> None:
     base = aufbereiten(raw)
     skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
     print(f"{len(base)} Runden, {len(skip)} Tuning-Rennen nie im Test, n_jobs={n_jobs}", flush=True)
-    models = make_models()
+    models = modelle_erzeugen()
     nuisance = {n: m for n, m in tuned_models("tuning_nuisance_").items() if n in NUISANCE_GRIDS}
     l2 = {"logreg_l2": models["logreg_l2"]}
 
@@ -69,7 +69,7 @@ def main() -> None:
             order = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
             store("loro", base, {n: models[n] for n in order}, "loro", skip, n_jobs, preds=True)
         elif section == "balanced":
-            store("loro_balanced", base, {n: with_balanced_classes(models[n]) for n in ("lda", "logreg_l2", "forest")},
+            store("loro_balanced", base, {n: mit_gleich_gewichteten_fahrern(models[n]) for n in ("lda", "logreg_l2", "forest")},
                   "loro", skip, n_jobs, preds=True)
         elif section == "nuisance":
             store("loro_nuisance", base, nuisance, "loro", skip, n_jobs, preds=True, use="nuisance")

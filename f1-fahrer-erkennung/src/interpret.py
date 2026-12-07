@@ -13,7 +13,7 @@ from sklearn.preprocessing import StandardScaler
 from src.konstanten import KANAELE, MINDESTRUNDEN_JE_FAHRER, KENNZAHLEN, ZUFALLSSTARTWERT
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix
 from src.evaluate import top_k_accuracy
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 
 
 def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int = 2025,
@@ -35,7 +35,7 @@ def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int 
         first = test_year - k
         train = known & (years >= first) & (years < test_year)
         X_train, y_train = merkmalsmatrix(df[train]), df.loc[train, "driver"].to_numpy()
-        model = clone(make_models()[model_name]).fit(X_train, y_train)
+        model = clone(modelle_erzeugen()[model_name]).fit(X_train, y_train)
         rows.append(dict(n_train_seasons=k,
                          train_years=str(test_year - 1) if k == 1 else f"{first}-{test_year - 1}",
                          train_accuracy=float(np.mean(model.predict(X_train) == y_train)),

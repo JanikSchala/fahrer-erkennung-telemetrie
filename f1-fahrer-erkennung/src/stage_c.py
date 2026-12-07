@@ -15,7 +15,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.exceptions import ConvergenceWarning
 
 from src.aufbereitung import merkmalsmatrix
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 
 
 def find_switchers(df: pd.DataFrame, min_laps: int = 100) -> pd.DataFrame:
@@ -130,7 +130,7 @@ def run_stage_c(df: pd.DataFrame, model_name: str = "forest", min_laps: int = 10
     ist, zählt zum neuen Team. `chance` und `n_classes` sind über die Gruppen nach Testrunden
     gemittelt. `n_jobs` rechnet alle Gruppen aller Wechsel parallel.
     """
-    base = model if model is not None else make_models(n_jobs=1)[model_name]
+    base = model if model is not None else modelle_erzeugen(prozesse=1)[model_name]
     switches = list(find_switchers(df, min_laps).itertuples(index=False))
     tasks = [(i, train, test) for i, sw in enumerate(switches)
              for train, test in _switch_folds(df, sw, set(skip_races), race_folds)]

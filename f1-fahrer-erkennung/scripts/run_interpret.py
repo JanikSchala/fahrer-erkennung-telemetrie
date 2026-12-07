@@ -20,7 +20,7 @@ from sklearn.base import clone
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teamrelative_merkmale
 from src.interpret import importance_by_section, learning_curve_by_seasons, lda_projection
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.tuning import pick_tuning_races
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -28,7 +28,7 @@ SECTIONS = ["importance", "lasso", "curve", "projection"]
 
 
 def importance(df, teamrel, n_jobs):
-    forest = make_models(n_jobs=n_jobs)["forest"]
+    forest = modelle_erzeugen(prozesse=n_jobs)["forest"]
     out = None
     for tag, data, target in (("driver", df, "driver"), ("team", df, "team"), ("teamrel", teamrel, "driver")):
         t0 = time.perf_counter()
@@ -40,7 +40,7 @@ def importance(df, teamrel, n_jobs):
 
 
 def lasso(df):
-    m = make_models()["logreg_l1"].fit(merkmalsmatrix(df), df["driver"].to_numpy())
+    m = modelle_erzeugen()["logreg_l1"].fit(merkmalsmatrix(df), df["driver"].to_numpy())
     coef = m[-1].coef_                                  # Klassen x Merkmale, auf standardisierten Merkmalen
     sections = importance_by_section(np.zeros(coef.shape[1]))[["channel", "position"]]
     summary = sections.assign(n_nonzero=(coef != 0).sum(axis=0), mean_abs=np.abs(coef).mean(axis=0))

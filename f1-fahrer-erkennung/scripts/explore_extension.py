@@ -17,7 +17,7 @@ from sklearn.model_selection import GroupKFold
 from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.evaluate import evaluate_splits
-from src.models import make_models
+from src.modelle import modelle_erzeugen
 from src.stage_b import results_table, run_stage_b
 from src.stage_c import find_switchers, moved_team, run_stage_c
 from src.tuning import pick_tuning_races
@@ -32,7 +32,7 @@ def era_b(n_jobs):
     e = aufbereiten(merkmale_laden(ERA_DIR))
     skip = pick_tuning_races(e[e["driver"].isin(geeignete_fahrer(e))])
     print(f"{len(e)} Runden, {len(geeignete_fahrer(e))} Fahrer", flush=True)
-    models = make_models()
+    models = modelle_erzeugen()
     res = run_stage_b(e, {n: models[n] for n in LINEAR}, "loro", skip_races=skip, n_jobs=n_jobs)
     return results_table(res)
 
@@ -48,7 +48,7 @@ def era_c(n_jobs):
 def cross(n_jobs):
     df = pd.concat([aufbereiten(merkmale_laden(ERA_DIR)), aufbereiten(merkmale_laden())], ignore_index=True)
     X, y, years = merkmalsmatrix(df), df["driver"].to_numpy(), df["year"].to_numpy()
-    models = make_models()
+    models = modelle_erzeugen()
     rows = []
     for year in range(2018, 2025):
         tr_mask = years == year
@@ -85,7 +85,7 @@ def quali(n_jobs):
         folds_r.append((train, np.flatnonzero(~is_q & held)))
         folds_q.append((train, np.flatnonzero(is_q & held)))
     print(f"{(~is_q).sum()} Rennrunden, {is_q.sum()} Qualifying-Runden, {len(set(y))} Fahrer", flush=True)
-    models = make_models()
+    models = modelle_erzeugen()
     team = df["team"].to_numpy()
     usual = df.groupby("driver")["team"].agg(lambda t: t.mode().iloc[0]).to_dict()
     rows = []
