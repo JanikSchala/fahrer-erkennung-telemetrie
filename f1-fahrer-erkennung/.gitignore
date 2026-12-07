@@ -11,3 +11,4 @@ docs/uebersicht/
 .DS_Store
 data/*.out
 data/linien_probelauf_*.parquet
+data/cnn_probelauf/
