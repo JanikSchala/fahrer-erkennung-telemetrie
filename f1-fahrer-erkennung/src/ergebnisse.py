@@ -20,13 +20,13 @@ def zwischengespeichert(pfad: Path, berechnen: Callable[[], pd.DataFrame], neu_r
 
 # Woher eine Ergebnisdatei kommt: Anfang des Dateinamens → Skript oder Notebook, das sie schreibt.
 # Die erste passende Zeile gilt, deshalb stehen längere Anfänge vor kürzeren (tuning_stage_a_ vor tuning_).
-HERKUNFT = {"prepared.parquet": "Notebook 02, schreibt data/prepared.parquet", "tuning_stage_a_": "scripts.run_tuning_stage_a",
-            "tuning_": "scripts.run_tuning",
-            "stage_a_": "scripts.run_stage_a", "stage_b_": "scripts.run_stage_b", "confusion_": "Notebook 04",
-            "stage_c_rest": "Notebook 05", "stage_c.csv": "Notebook 05", "stage_c_": "scripts.run_stage_c",
-            "importance_": "scripts.run_interpret", "lasso_": "scripts.run_interpret",
-            "learning_curve": "scripts.run_interpret", "lda_projection": "scripts.run_interpret",
-            "explore_traffic": "scripts.explore_traffic", "explore_ext_": "scripts.explore_extension"}
+HERKUNFT = {"prepared.parquet": "Notebook 02, schreibt data/prepared.parquet", "tuning_stage_a_": "scripts.rechne_tuning_stufe_a",
+            "tuning_": "scripts.rechne_tuning",
+            "stage_a_": "scripts.rechne_stufe_a", "stage_b_": "scripts.rechne_stufe_b", "confusion_": "Notebook 04",
+            "stage_c_rest": "Notebook 05", "stage_c.csv": "Notebook 05", "stage_c_": "scripts.rechne_stufe_c",
+            "importance_": "scripts.rechne_interpretation", "lasso_": "scripts.rechne_interpretation",
+            "learning_curve": "scripts.rechne_interpretation", "lda_projection": "scripts.rechne_interpretation",
+            "explore_traffic": "scripts.erweiterung_verkehr", "explore_ext_": "scripts.erweiterung_daten"}
 
 
 def vorhanden_oder_fehler(*dateien: str, ergebnisordner: Path = ERGEBNISORDNER) -> None:

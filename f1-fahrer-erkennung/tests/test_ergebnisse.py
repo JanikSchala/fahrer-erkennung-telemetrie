@@ -25,7 +25,7 @@ def test_fehlende_datei_nennt_datei_und_skript(tmp_path):
     # Review: ohne results/ brachen die Notebooks mit unklarer Meldung ab
     (tmp_path / "stage_c_lda.csv").write_text("a\n1\n")
     vorhanden_oder_fehler("stage_c_lda.csv", ergebnisordner=tmp_path)          # vorhanden: kein Fehler
-    with pytest.raises(FileNotFoundError, match=r"stage_b_loro_lda\.csv.*scripts\.run_stage_b"):
+    with pytest.raises(FileNotFoundError, match=r"stage_b_loro_lda\.csv.*scripts\.rechne_stufe_b"):
         vorhanden_oder_fehler("stage_c_lda.csv", "stage_b_loro_lda.csv", ergebnisordner=tmp_path)
 
 
@@ -38,4 +38,4 @@ def test_fehlende_aufbereitete_daten_verweisen_auf_notebook_02(tmp_path, monkeyp
 def test_fehlende_dateien_der_erweiterung_nennen_ihre_skripte(tmp_path):
     with pytest.raises(FileNotFoundError) as fehler:
         vorhanden_oder_fehler("explore_ext_cross.csv", "explore_traffic.csv", ergebnisordner=tmp_path)
-    assert "scripts.explore_extension" in str(fehler.value) and "scripts.explore_traffic" in str(fehler.value)
+    assert "scripts.erweiterung_daten" in str(fehler.value) and "scripts.erweiterung_verkehr" in str(fehler.value)

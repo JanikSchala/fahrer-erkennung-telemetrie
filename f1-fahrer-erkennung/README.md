@@ -67,13 +67,13 @@ Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wi
 
 | Skript | schreibt | für Notebook |
 |---|---|---|
-| `python -m scripts.run_tuning` | `results/tuning_<modell>.csv` | 03, 04 |
-| `python -m scripts.run_tuning_stage_a same_race_halves\|loro` | `results/tuning_stage_a_*.csv` | 03 |
-| `python -m scripts.run_stage_a` | `results/stage_a_<modus>.csv` | 03 |
-| `python -m scripts.run_stage_b [abschnitt ...]` | `results/stage_b_*.csv` | 04, 05, 07 |
-| `python -m scripts.run_stage_c [modell ...]` | `results/stage_c_<modell>.csv` | 05 |
-| `python -m scripts.run_interpret [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
-| `python -m scripts.explore_traffic` | `results/explore_traffic.csv` | 08 |
-| `python -m scripts.explore_extension [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
+| `python -m scripts.rechne_tuning` | `results/tuning_<modell>.csv` | 03, 04 |
+| `python -m scripts.rechne_tuning_stufe_a same_race_halves\|loro` | `results/tuning_stage_a_*.csv` | 03 |
+| `python -m scripts.rechne_stufe_a` | `results/stage_a_<modus>.csv` | 03 |
+| `python -m scripts.rechne_stufe_b [abschnitt ...]` | `results/stage_b_*.csv` | 04, 05, 07 |
+| `python -m scripts.rechne_stufe_c [modell ...]` | `results/stage_c_<modell>.csv` | 05 |
+| `python -m scripts.rechne_interpretation [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
+| `python -m scripts.erweiterung_verkehr` | `results/explore_traffic.csv` | 08 |
+| `python -m scripts.erweiterung_daten [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
 
-Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--recompute` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne).
+Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne).
