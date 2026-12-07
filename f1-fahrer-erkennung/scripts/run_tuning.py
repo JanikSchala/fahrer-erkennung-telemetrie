@@ -12,7 +12,7 @@ from src.dataset import (eligible_drivers, feature_matrix, load_features, nuisan
 from src.results import cached
 from src.tuning import EXTENSIONS, GRIDS, NUISANCE_GRIDS, pick_tuning_races, tune
 
-MAX_JOBS = 16
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]   # schnelle zuerst
 
 

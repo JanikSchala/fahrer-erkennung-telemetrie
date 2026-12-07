@@ -19,6 +19,19 @@ python -m src.extract --years 2022 2023 2024 2025
 
 Der Lauf ist wieder aufnehmbar (vorhandene Dateien werden übersprungen). Ergebnis: `data/features/{jahr}_{runde}.parquet` und `data/extraction_log.csv`.
 
+### Daten der Erweiterung (Notebook 08)
+
+Die F1-Live-Timing-Seite verlangt für neue Downloads inzwischen ein F1-Konto. FastF1 liest die Zugangsdaten aus `F1_USERNAME` und `F1_PASSWORD`; sie stehen in einer eigenen Datei `~/.f1env` (nur für den Nutzer lesbar, `chmod 600`), nie im Repo. Die geladenen Daten liegen schon in `data/`, neu laden ist nur nötig, wenn sie fehlen:
+
+```bash
+source ~/.f1env
+python -m src.extract --years 2018 2019 2020 2021 --out-dir data/features_2018_2021 --log data/extraction_log_2018_2021.csv < /dev/null
+python -m src.extract --session Q --years 2022 2023 2024 2025 --out-dir data/features_quali --log data/extraction_log_quali.csv < /dev/null
+python -m src.extract --gaps --years 2018 2019 2020 2021 2022 2023 2024 2025 --out-dir data/traffic --log data/traffic_log.csv < /dev/null
+```
+
+`< /dev/null` verhindert, dass FastF1 im Terminal nach dem Konto fragt und hängen bleibt. FastF1 erlaubt nur eine begrenzte Zahl von Abrufen pro Stunde; der Lauf wartet dann von selbst.
+
 ## Server
 
 Für die schweren Läufe (Stufe B) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
@@ -36,6 +49,7 @@ Die Notebooks in `notebooks/` sind der Bericht und bauen aufeinander auf:
 | `05_stufe_c_teamwechsler` | Stufe C: Fahrer nach einem Teamwechsel |
 | `06_interpretation` | Woran erkannt wird: Wichtigkeit, Lasso, Streuung, LDA-Projektion, Lernkurve |
 | `07_fazit` | Übersicht, Antwort auf „Fahrer oder Auto?“, Grenzen, Bezug zur Vorlesung |
+| `08_erweiterung` | Zusatztests: Verkehr, Qualifying, Saisons 2018 bis 2021, Bruch im Reglement 2022 |
 
 02 muss vor den übrigen laufen (es schreibt die aufbereiteten Daten). 05 schreibt `results/stage_c.csv` und `results/stage_c_rest.csv`, die 07 liest. Ausführen, z. B. alle der Reihe nach:
 
@@ -58,5 +72,7 @@ Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wi
 | `python -m scripts.run_stage_b [abschnitt ...]` | `results/stage_b_*.csv` | 04, 05, 07 |
 | `python -m scripts.run_stage_c [modell ...]` | `results/stage_c_<modell>.csv` | 05 |
 | `python -m scripts.run_interpret [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
+| `python -m scripts.explore_traffic` | `results/explore_traffic.csv` | 08 |
+| `python -m scripts.explore_extension [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
 
-Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--recompute` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 25 Prozesse auf dem Server (20 %).
+Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--recompute` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne).

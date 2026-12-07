@@ -1,0 +1,65 @@
+"""Erweiterung (Notebook 08): Hilft es, Runden im Verkehr aus dem Training zu nehmen?
+
+Stufe B, LORO, L2 und LDA. Training: alle Runden bzw. nur Runden mit mindestens 1 s / 2 s Abstand zum
+Vordermann am Rundenstart. Test: immer alle Runden des Testrennens, ausgewertet nach Abstand.
+Aufruf auf dem Server: python -m scripts.explore_traffic --n-jobs 9
+Ergebnis: results/explore_traffic.csv
+"""
+import argparse
+import warnings
+
+import numpy as np
+import pandas as pd
+
+from src.config import DATA_DIR, RESULT_DIR
+from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
+from src.evaluate import evaluate_splits
+from src.models import make_models
+from src.stage_b import stage_b_splits
+from src.tuning import pick_tuning_races
+
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
+THRESHOLDS = {"alle": None, "ab 1 s": 1.0, "ab 2 s": 2.0}
+BINS = [0, 1, 2, np.inf]
+LABELS = ["unter 1 s", "1 bis 2 s", "ab 2 s"]
+
+
+def load_gaps() -> pd.DataFrame:
+    files = sorted((DATA_DIR / "traffic").glob("202[2-5]_*.parquet"))
+    return pd.concat((pd.read_parquet(f) for f in files), ignore_index=True)
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--n-jobs", type=int, default=8)
+    a = ap.parse_args()
+    n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
+    warnings.filterwarnings("ignore")
+
+    base = prepare(load_features())
+    base = base.merge(load_gaps(), on=["race_id", "driver", "lap_number"], how="left")
+    skip = pick_tuning_races(base[base["driver"].isin(eligible_drivers(base))])
+    df = base[base["driver"].isin(eligible_drivers(base))].reset_index(drop=True)
+    X, y = feature_matrix(df), df["driver"].to_numpy()
+    gap = df["gap_ahead_s"].to_numpy()
+    folds = list(stage_b_splits(df, "loro", skip))
+    print(f"{len(df)} Runden, {len(folds)} Testrennen, n_jobs={n_jobs}", flush=True)
+
+    models = make_models()
+    rows = []
+    for variant, thr in THRESHOLDS.items():
+        keep = np.ones(len(df), bool) if thr is None else ~(gap < thr)     # NaN-Abstand bleibt drin
+        vfolds = [(tr[keep[tr]], te) for tr, te in folds]
+        for name in ("logreg_l2", "lda"):
+            r = evaluate_splits(models[name], X, y, vfolds, n_jobs=n_jobs)
+            ok = pd.Series(r.y_true == r.y_pred)
+            b = pd.cut(pd.Series(gap[r.test_index]), BINS, right=False, labels=LABELS)
+            row = {"training": variant, "model": name, "train_share": float(keep.mean()), "alle Testrunden": r.accuracy}
+            row.update(ok.groupby(b, observed=False).mean().to_dict())
+            rows.append(row)
+            print(row, flush=True)
+    pd.DataFrame(rows).to_csv(RESULT_DIR / "explore_traffic.csv", index=False)
+
+
+if __name__ == "__main__":
+    main()

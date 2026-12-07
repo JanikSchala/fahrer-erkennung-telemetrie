@@ -29,3 +29,11 @@ def test_control_columns_include_drs():
     from src.config import CONTROL_COLUMNS, META_COLUMNS, TIMING_COLUMNS
     assert CONTROL_COLUMNS == TIMING_COLUMNS + ("drs_open",)
     assert set(CONTROL_COLUMNS) <= set(META_COLUMNS)
+
+
+def test_old_team_names_2018_to_2021_map_to_current_team():
+    from src.config import normalize_team
+    assert normalize_team("Force India") == "Aston Martin"
+    assert normalize_team("Racing Point") == "Aston Martin"
+    assert normalize_team("Renault") == "Alpine"
+    assert normalize_team("Toro Rosso") == "Racing Bulls"

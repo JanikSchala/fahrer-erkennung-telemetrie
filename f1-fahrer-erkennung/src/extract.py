@@ -1,5 +1,6 @@
 """Extraktion der Rundenmerkmale aus FastF1, Rennen für Rennen."""
 import argparse
+import functools
 import shutil
 import time
 from pathlib import Path
@@ -12,6 +13,7 @@ from src.config import (CACHE_DIR, DATA_DIR, FEATURE_DIR, GRID, MAX_LAPS_PER_DRI
 
 MIN_POINTS = 200          # weniger Messpunkte pro Runde: unbrauchbar
 MIN_CLEAN_LAPS = 100      # weniger saubere Runden im Rennen: leer
+MIN_CLEAN_LAPS_QUALI = 20 # Qualifying: wenige schnelle Runden je Fahrer
 RATE_LIMIT_WAIT = 600     # Sekunden, bei echtem Rate-Limit (FastF1: 500 Aufrufe pro Stunde)
 RATE_LIMIT_RETRIES = 8
 
@@ -82,13 +84,45 @@ def _empty() -> pd.DataFrame:
     return pd.DataFrame(columns=list(META_COLUMNS) + feature_columns())
 
 
-def extract_race(year: int, round_number: int) -> pd.DataFrame:
-    """Merkmale eines Rennens. FastF1-Cache muss vom Aufrufer aktiviert sein."""
+def gap_ahead(laps: pd.DataFrame) -> pd.Series:
+    """Je Runde: Sekunden seit ein anderes Auto zuletzt die Ziellinie überquert hat (Rundenende),
+    gemessen am Start dieser Runde. NaN, wenn vorher kein anderes Auto eine Runde beendet hat."""
+    end = laps["Time"].dt.total_seconds().to_numpy()
+    who = laps["Driver"].to_numpy()
+    ok = ~np.isnan(end)
+    order = np.argsort(end[ok], kind="stable")
+    t_sorted, d_sorted = end[ok][order], who[ok][order]
+    start = laps["LapStartTime"].dt.total_seconds().to_numpy()
+    out = np.full(len(laps), np.nan)
+    for i, (s, d) in enumerate(zip(start, who)):
+        if np.isnan(s):
+            continue
+        j = np.searchsorted(t_sorted, s, side="right") - 1
+        while j >= 0 and d_sorted[j] == d:
+            j -= 1
+        if j >= 0:
+            out[i] = s - t_sorted[j]
+    return pd.Series(out, index=laps.index)
+
+
+def race_gaps(year: int, round_number: int, session: str = "R") -> pd.DataFrame:
+    """Abstand zum Vordermann für alle Runden einer Sitzung (ohne Telemetrie)."""
     import fastf1
-    s = fastf1.get_session(year, round_number, "R")
+    s = fastf1.get_session(year, round_number, session)
+    s.load(laps=True, telemetry=False, weather=False, messages=False)
+    laps = s.laps
+    return pd.DataFrame({"race_id": f"{year}-{round_number:02d}", "driver": laps["Driver"].to_numpy(),
+                         "lap_number": laps["LapNumber"].to_numpy(), "gap_ahead_s": gap_ahead(laps).to_numpy()})
+
+
+def extract_race(year: int, round_number: int, session: str = "R",
+                 min_clean_laps: int = MIN_CLEAN_LAPS) -> pd.DataFrame:
+    """Merkmale einer Sitzung (Standard: Rennen). FastF1-Cache muss vom Aufrufer aktiviert sein."""
+    import fastf1
+    s = fastf1.get_session(year, round_number, session)
     s.load(laps=True, telemetry=True, weather=False, messages=False)
     laps = s.laps.pick_wo_box().pick_track_status("1").pick_quicklaps(QUICKLAP_THRESHOLD)
-    if len(laps) < MIN_CLEAN_LAPS:
+    if len(laps) < min_clean_laps:
         return _empty()
     teams = s.results.set_index("Abbreviation")["TeamName"].to_dict()
     event = str(s.event["EventName"])
@@ -193,12 +227,21 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="FastF1-Rundenmerkmale extrahieren")
     ap.add_argument("--years", nargs="+", type=int, default=list(SEASONS))
     ap.add_argument("--force", action="store_true")
+    ap.add_argument("--session", default="R", help="R (Rennen) oder Q (Qualifying)")
+    ap.add_argument("--gaps", action="store_true", help="nur Abstand zum Vordermann je Runde (ohne Telemetrie)")
+    ap.add_argument("--out-dir", type=Path, default=FEATURE_DIR)
+    ap.add_argument("--log", type=Path, default=DATA_DIR / "extraction_log.csv")
     args = ap.parse_args(argv)
     import fastf1
     fastf1.set_log_level("WARNING")
-    log = run_extraction(args.years, force=args.force)
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    log.to_csv(DATA_DIR / "extraction_log.csv", index=False)
+    if args.gaps:
+        fn = functools.partial(race_gaps, session=args.session)
+    else:
+        min_laps = MIN_CLEAN_LAPS if args.session == "R" else MIN_CLEAN_LAPS_QUALI
+        fn = functools.partial(extract_race, session=args.session, min_clean_laps=min_laps)
+    log = run_extraction(args.years, out_dir=args.out_dir, extract_fn=fn, force=args.force)
+    args.log.parent.mkdir(parents=True, exist_ok=True)
+    log.to_csv(args.log, index=False)
     print(log["status"].value_counts().to_string())
     return 0
 

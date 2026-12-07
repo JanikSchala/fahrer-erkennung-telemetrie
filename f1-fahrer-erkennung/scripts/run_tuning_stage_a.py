@@ -11,7 +11,7 @@ from src.dataset import eligible_drivers, load_features, prepare
 from src.results import cached
 from src.tuning import STAGE_A_EXTENSIONS, STAGE_A_GRIDS, pick_tuning_races, tune_stage_a
 
-MAX_JOBS = 25                  # höchstens 20 % des Servers (Vorgabe Janik)
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 ORDER = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
 
 

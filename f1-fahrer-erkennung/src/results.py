@@ -22,7 +22,8 @@ SCRIPTS = {"prepared.parquet": "Notebook 02, schreibt data/prepared.parquet", "t
            "stage_a_": "scripts.run_stage_a", "stage_b_": "scripts.run_stage_b", "confusion_": "Notebook 04",
            "stage_c_rest": "Notebook 05", "stage_c.csv": "Notebook 05", "stage_c_": "scripts.run_stage_c",
            "importance_": "scripts.run_interpret", "lasso_": "scripts.run_interpret",
-           "learning_curve": "scripts.run_interpret", "lda_projection": "scripts.run_interpret"}
+           "learning_curve": "scripts.run_interpret", "lda_projection": "scripts.run_interpret",
+           "explore_traffic": "scripts.explore_traffic", "explore_ext_": "scripts.explore_extension"}
 
 
 def require(*names: str, result_dir: Path = RESULT_DIR) -> None:

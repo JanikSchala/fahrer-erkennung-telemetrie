@@ -41,6 +41,11 @@ TEAM_ALIASES = {
     "rb f1 team": "Racing Bulls",
     "visa cash app rb": "Racing Bulls",
     "racing bulls": "Racing Bulls",
+    # 2018 bis 2021 (Erweiterung): Vorgänger desselben Teams
+    "toro rosso": "Racing Bulls",
+    "force india": "Aston Martin",
+    "racing point": "Aston Martin",
+    "renault": "Alpine",
 }
 
 

@@ -33,3 +33,10 @@ def test_require_prepared_points_to_notebook_02(tmp_path, monkeypatch):
     monkeypatch.setattr(results, "PREPARED_PATH", tmp_path / "prepared.parquet")
     with pytest.raises(FileNotFoundError, match="Notebook 02"):
         results.require("prepared.parquet", result_dir=tmp_path)
+
+
+def test_require_names_extension_scripts(tmp_path):
+    from src.results import require
+    with pytest.raises(FileNotFoundError) as e:
+        require("explore_ext_cross.csv", "explore_traffic.csv", result_dir=tmp_path)
+    assert "scripts.explore_extension" in str(e.value) and "scripts.explore_traffic" in str(e.value)

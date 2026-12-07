@@ -7,7 +7,7 @@ Abschnitte:
               results/lasso_coef_by_driver.csv (je Fahrer und Merkmal; Koeffizienten auf standardisierten Merkmalen)
   curve       Lernkurve über 1, 2, 3 Saisons, Test 2025 ohne Tuning-Rennen, LDA und L2 -> results/learning_curve.csv
   projection  LDA-Projektion aller Runden der geeigneten Fahrer -> results/lda_projection.csv
-Fertiges wird nicht neu gerechnet. Höchstens 25 Prozesse (20 % des Servers, Vorgabe Janik).
+Fertiges wird nicht neu gerechnet. Höchstens 9 Prozesse (15 % des Servers, Vorgabe Janik).
 """
 import argparse
 import time
@@ -23,7 +23,7 @@ from src.interpret import importance_by_section, learning_curve_by_seasons, lda_
 from src.models import make_models
 from src.tuning import pick_tuning_races
 
-MAX_JOBS = 25
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 SECTIONS = ["importance", "lasso", "curve", "projection"]
 
 

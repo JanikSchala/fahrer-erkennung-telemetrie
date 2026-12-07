@@ -5,7 +5,7 @@ Die Testrennen jedes Wechsels liegen in --race-folds Gruppen; je Gruppe fehlen d
 Training. Mit --race-folds 0 die frühere Variante (Training mit den übrigen Runden derselben Rennen),
 dann results/stage_c_samerace_<modell>.csv. Alle Gruppen aller Wechsel laufen parallel, die Modelle nacheinander.
 Mit OMP_NUM_THREADS=2 belegen 12 Prozesse etwa 24 Kerne.
-Höchstens 25 Prozesse (20 % des Servers, Vorgabe Janik). Tuning-Rennen sind nie im Test.
+Höchstens 9 Prozesse (15 % des Servers, Vorgabe Janik). Tuning-Rennen sind nie im Test.
 Modelle mit den getunten Einstellungen aus Stufe B (make_models).
 """
 import argparse
@@ -17,7 +17,7 @@ from src.dataset import eligible_drivers, load_features, prepare
 from src.stage_c import find_switchers, run_stage_c
 from src.tuning import pick_tuning_races
 
-MAX_JOBS = 25
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 MODELS = ["logreg_l2", "lda", "forest", "logreg_l1"]
 
 

@@ -22,7 +22,7 @@ from src.models import make_models, with_balanced_classes
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
 
-MAX_JOBS = 25                  # höchstens 20 % des Servers (Vorgabe Janik)
+MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel", "teamrel"]
 CHANNEL_SETS = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
                 "speed_throttle_brake": ("speed", "throttle", "brake"),

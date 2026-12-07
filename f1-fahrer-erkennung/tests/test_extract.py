@@ -86,3 +86,66 @@ def test_extract_race_real_bahrain_2024(tmp_path):
     assert 300 <= len(df) <= 440
     assert list(df.columns) == list(META_COLUMNS) + feature_columns()
     assert not df[feature_columns()].isna().any().any() and "VER" in set(df["driver"])
+
+
+def _td(s):
+    return pd.to_timedelta(s, unit="s")
+
+
+def test_gap_ahead_is_time_since_other_car_crossed_line():
+    from src.extract import gap_ahead
+    laps = pd.DataFrame({
+        "Driver": ["A", "B", "A", "B"],
+        "LapNumber": [1, 1, 2, 2],
+        "LapStartTime": _td([0.0, 0.5, 90.0, 92.0]),
+        "Time": _td([90.0, 92.0, 180.0, 181.0]),
+    })
+    g = gap_ahead(laps)
+    # B Runde 2 startet bei 92,0; zuletzt kreuzte A bei 90,0 die Linie -> 2,0 s
+    assert g.iloc[3] == pytest.approx(2.0)
+    # A Runde 2 startet bei 90,0; B kreuzte zuletzt bei 0,5 (Start Runde 1) nicht als Rundenende -> nur Rundenenden zählen
+    assert np.isnan(g.iloc[2]) or g.iloc[2] > 80
+    # erste Runde: niemand hat vorher eine Runde beendet
+    assert np.isnan(g.iloc[0])
+
+
+def test_gap_ahead_ignores_own_crossings():
+    from src.extract import gap_ahead
+    laps = pd.DataFrame({
+        "Driver": ["A", "A", "B"],
+        "LapNumber": [1, 2, 1],
+        "LapStartTime": _td([0.0, 90.0, 85.0]),
+        "Time": _td([90.0, 180.0, 175.0]),
+    })
+    g = gap_ahead(laps)
+    # A Runde 2 startet bei 90; nur A selbst hat davor (bei 90) gekreuzt -> kein Vordermann bekannt
+    assert np.isnan(g.iloc[1])
+
+
+def test_main_passes_session_and_out_dir(tmp_path, monkeypatch):
+    import src.extract as ex
+    seen = {}
+
+    def fake_run(years, out_dir=None, cache_dir=None, force=False, rounds_fn=None, extract_fn=None):
+        seen.update(years=years, out_dir=out_dir, extract_fn=extract_fn)
+        return pd.DataFrame(columns=["year", "round", "event", "status", "rows", "message"])
+
+    monkeypatch.setattr(ex, "run_extraction", fake_run)
+    ex.main(["--years", "2019", "--session", "Q", "--out-dir", str(tmp_path / "q"),
+             "--log", str(tmp_path / "log.csv")])
+    assert seen["years"] == [2019] and seen["out_dir"] == tmp_path / "q"
+    assert seen["extract_fn"].keywords["session"] == "Q"
+    assert (tmp_path / "log.csv").exists()
+
+
+def test_main_gaps_mode_uses_race_gaps(tmp_path, monkeypatch):
+    import src.extract as ex
+    seen = {}
+
+    def fake_run(years, out_dir=None, cache_dir=None, force=False, rounds_fn=None, extract_fn=None):
+        seen.update(extract_fn=extract_fn)
+        return pd.DataFrame(columns=["year", "round", "event", "status", "rows", "message"])
+
+    monkeypatch.setattr(ex, "run_extraction", fake_run)
+    ex.main(["--years", "2022", "--gaps", "--out-dir", str(tmp_path / "t"), "--log", str(tmp_path / "l.csv")])
+    assert seen["extract_fn"].func is ex.race_gaps
