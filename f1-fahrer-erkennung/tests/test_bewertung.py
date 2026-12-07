@@ -1,10 +1,12 @@
 """Tests für src/bewertung.py: Kennzahlen und das Bewerten über mehrere Aufteilungen."""
 import numpy as np
 import pandas as pd
+import pytest
 
 from src.aufbereitung import merkmalsmatrix
 from src.aufteilung import je_rennen_ein_test
-from src.bewertung import (anteil_unter_den_besten, genauigkeit_haeufigster_fahrer, team_genauigkeit,
+from src.bewertung import (anteil_unter_den_besten, genauigkeit_haeufigster_fahrer, genauigkeit_mit_mehrheit,
+                           team_genauigkeit,
                            ueber_aufteilungen_bewerten, zufallsniveau)
 from src.modelle import modelle_erzeugen
 from tests.kuenstliche_daten import kuenstliche_runden
@@ -58,3 +60,27 @@ def test_parallel_gerechnet_ergibt_dasselbe():
     assert np.array_equal(nacheinander.vorhergesagte_fahrer, parallel.vorhergesagte_fahrer)
     assert np.allclose(nacheinander.wahrscheinlichkeiten, parallel.wahrscheinlichkeiten)
     assert nacheinander.uebersprungen == parallel.uebersprungen
+
+
+def _vorhersagen(gruppen):
+    """gruppen: {(rennen, fahrer): [vorhergesagte Kürzel]} als Tabelle wie stage_b_pred_*.csv."""
+    return pd.DataFrame([{"race_id": rennen, "driver": fahrer, "pred": vorhersage}
+                         for (rennen, fahrer), vorhersagen in gruppen.items() for vorhersage in vorhersagen])
+
+
+def test_mehrheit_mit_einer_runde_ist_die_einfache_genauigkeit():
+    vorhersagen = _vorhersagen({("R1", "A"): ["A", "B", "A", "A"], ("R1", "B"): ["A", "A", "B", "B"]})
+    assert genauigkeit_mit_mehrheit(vorhersagen, 1, wiederholungen=2000) == pytest.approx(5 / 8, abs=0.02)
+
+
+def test_mehrheit_ueber_alle_runden_entscheidet_je_gruppe():
+    vorhersagen = _vorhersagen({("R1", "A"): ["A", "B", "A"], ("R1", "B"): ["A", "A", "B"],
+                                ("R2", "A"): ["A", "A", "C"]})
+    assert genauigkeit_mit_mehrheit(vorhersagen, None) == pytest.approx(2 / 3)
+
+
+def test_gleichstand_wird_per_los_entschieden_und_kleine_gruppen_fallen_heraus():
+    vorhersagen = _vorhersagen({("R1", "A"): ["A", "B"], ("R2", "A"): ["A"]})
+    assert genauigkeit_mit_mehrheit(vorhersagen, 2, wiederholungen=4000) == pytest.approx(0.5, abs=0.03)
+    assert genauigkeit_mit_mehrheit(vorhersagen, 2, wiederholungen=50) == genauigkeit_mit_mehrheit(
+        vorhersagen, 2, wiederholungen=50)                                    # fester Startwert

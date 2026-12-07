@@ -3,8 +3,11 @@ from dataclasses import dataclass
 from typing import Iterable
 
 import numpy as np
+import pandas as pd
 from joblib import Parallel, delayed
 from sklearn.base import BaseEstimator, clone
+
+from src.konstanten import ZUFALLSSTARTWERT
 
 
 def zufallsniveau(fahrer_im_test: np.ndarray) -> float:
@@ -90,3 +93,30 @@ def ueber_aufteilungen_bewerten(modell: BaseEstimator, merkmale: np.ndarray, fah
         wahrscheinlichkeiten=wahrscheinlichkeiten, klassen=klassen, testzeilen=testzeilen,
         uebersprungen=uebersprungen, genauigkeit=float(np.mean(wahre_fahrer == vorhergesagte_fahrer)),
         top3=anteil_unter_den_besten(wahrscheinlichkeiten, klassen, wahre_fahrer, 3))
+
+
+def genauigkeit_mit_mehrheit(vorhersagen: pd.DataFrame, runden_je_abstimmung: int | None,
+                             wiederholungen: int = 200, startwert: int = ZUFALLSSTARTWERT) -> float:
+    """Trefferquote, wenn k Runden desselben Fahrers im selben Rennen gemeinsam abstimmen.
+
+    vorhersagen hat die Spalten race_id, driver (wahr) und pred (vorhergesagt), eine Zeile je Runde.
+    Je Gruppe (Rennen, Fahrer) werden runden_je_abstimmung Runden ohne Zurücklegen gezogen; gewählt ist das
+    am häufigsten vorhergesagte Kürzel, bei Gleichstand entscheidet das Los. Das wird wiederholungen-mal
+    wiederholt. None nimmt alle Runden der Gruppe (dann ohne Ziehen). Gruppen mit zu wenig Runden fallen heraus.
+    """
+    zufall = np.random.default_rng(startwert)
+    kuerzel, vorhersage_nummer = np.unique(vorhersagen["pred"], return_inverse=True)
+    treffer = []
+    for (_, wahrer_fahrer), zeilen in vorhersagen.groupby(["race_id", "driver"]).indices.items():
+        stimmen_der_gruppe = vorhersage_nummer[zeilen]
+        k = len(zeilen) if runden_je_abstimmung is None else runden_je_abstimmung
+        if len(zeilen) < k:
+            continue
+        durchlaeufe = 1 if runden_je_abstimmung is None else wiederholungen
+        gezogen = np.argsort(zufall.random((durchlaeufe, len(zeilen))), axis=1)[:, :k]
+        stimmen = np.zeros((durchlaeufe, len(kuerzel)))
+        np.add.at(stimmen, (np.arange(durchlaeufe)[:, None], stimmen_der_gruppe[gezogen]), 1)
+        # Zufallszahl unter 1 entscheidet nur bei Gleichstand
+        gewinner = kuerzel[np.argmax(stimmen + zufall.random(stimmen.shape), axis=1)]
+        treffer.append(gewinner == wahrer_fahrer)
+    return float(np.mean(np.concatenate(treffer)))
