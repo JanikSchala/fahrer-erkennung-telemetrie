@@ -4,10 +4,13 @@ Eingabe ist die übliche Merkmalsmatrix; das Netz sieht davon die vier Kanäle (
 mit je 400 Rasterpunkten. torch wird erst beim Trainieren geladen, damit das Projekt ohne torch läuft
 (requirements-cnn.txt). Gerechnet wird auf dem Server mit GPU; lokal laufen nur die Tests mit winzigen Netzen.
 """
+from pathlib import Path
+
 import numpy as np
+import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 
-from src.konstanten import KANAELE, RASTERPUNKTE, ZUFALLSSTARTWERT
+from src.konstanten import ERGEBNISORDNER, KANAELE, RASTERPUNKTE, ZUFALLSSTARTWERT
 
 KANALWERTE = len(KANAELE) * RASTERPUNKTE          # 1600: die Rasterpunkte aller Kanäle
 STAPEL_BEI_VORHERSAGE = 2048
@@ -166,3 +169,59 @@ class CnnKlassifikator(ClassifierMixin, BaseEstimator):
 
     def predict(self, X) -> np.ndarray:
         return self.classes_[np.argmax(self.predict_proba(X), axis=1)]
+
+
+def glaetten(X, fenster: int = 5) -> np.ndarray:
+    """Gleitendes Mittel über fenster Rasterpunkte je Kanal (kreisförmig); die Kennzahlen bleiben, wie sie sind.
+
+    Prüfung: Verschwindet die Erkennung, wenn feine Details fehlen, nutzt das Netz diese Details.
+    """
+    ergebnis = np.array(X, dtype=float, copy=True)
+    profile = rundenprofile(ergebnis).astype(float)
+    kern = np.ones(fenster) / fenster
+    rand = fenster // 2
+    erweitert = np.concatenate([profile[:, :, -rand:], profile, profile[:, :, :rand]], axis=2) if rand else profile
+    geglaettet = np.apply_along_axis(lambda zeile: np.convolve(zeile, kern, mode="valid"), 2, erweitert)
+    ergebnis[:, :KANALWERTE] = geglaettet.reshape(len(ergebnis), KANALWERTE)
+    return ergebnis
+
+
+def kanal_abdecken(X, kanal: str, modell: "CnnKlassifikator") -> np.ndarray:
+    """Einen Kanal auf sein Trainingsmittel setzen; das Netz sieht dort dann nur noch eine Konstante."""
+    nummer = KANAELE.index(kanal)
+    ergebnis = np.array(X, dtype=float, copy=True)
+    ergebnis[:, nummer * RASTERPUNKTE:(nummer + 1) * RASTERPUNKTE] = float(modell.mittel_[0, nummer, 0])
+    return ergebnis
+
+
+def saliency(modell: "CnnKlassifikator", X, y) -> pd.DataFrame:
+    """Mittel von |Gradient × Eingabe| für den wahren Fahrer, je Rasterpunkt und Kanal (Zeilen 0–399).
+
+    Runden von Fahrern, die das Modell nicht kennt, werden übergangen.
+    """
+    import torch
+    y = np.asarray(y)
+    bekannt = np.isin(y, modell.classes_)
+    profile = (rundenprofile(np.asarray(X)[bekannt]) - modell.mittel_) / modell.streuung_
+    ziel = np.searchsorted(modell.classes_, y[bekannt])
+    summe = np.zeros((len(KANAELE), RASTERPUNKTE))
+    netz = modell.netz_.eval()
+    for anfang in range(0, len(profile), STAPEL_BEI_VORHERSAGE):
+        eingabe = torch.tensor(profile[anfang:anfang + STAPEL_BEI_VORHERSAGE], dtype=torch.float32, requires_grad=True)
+        ausgabe = netz(eingabe)[0]
+        ausgabe.gather(1, torch.tensor(ziel[anfang:anfang + STAPEL_BEI_VORHERSAGE]).unsqueeze(1)).sum().backward()
+        summe += (eingabe.grad * eingabe).abs().sum(dim=0).detach().numpy()
+    return pd.DataFrame((summe / max(len(profile), 1)).T, columns=list(KANAELE))
+
+
+def cnn_mit_besten_einstellungen(ergebnisordner: Path = ERGEBNISORDNER, **weitere) -> CnnKlassifikator:
+    """CNN mit breite, epochen und verschiebung aus der besten Zeile von tuning_cnn.csv (ohne Datei: Standardwerte).
+
+    So rechnen die Stufen nach dem Tuning ohne Code-Änderung mit den gewählten Einstellungen weiter.
+    """
+    datei = Path(ergebnisordner) / "tuning_cnn.csv"
+    einstellungen = {}
+    if datei.exists():
+        beste = pd.read_csv(datei).sort_values("accuracy", ascending=False).iloc[0]
+        einstellungen = {name: int(beste[name]) for name in ("breite", "epochen", "verschiebung")}
+    return CnnKlassifikator(**{**einstellungen, **weitere})

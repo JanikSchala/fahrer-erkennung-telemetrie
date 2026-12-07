@@ -122,3 +122,59 @@ def test_modelle_erzeugen_ohne_cnn_braucht_kein_torch():
     befehl = "import sys, src.cnn, src.modelle; src.modelle.modelle_erzeugen(mit_cnn=True); print('torch' in sys.modules)"
     ausgabe = subprocess.run([sys.executable, "-c", befehl], cwd=PROJEKTORDNER, capture_output=True, text=True, check=True)
     assert ausgabe.stdout.strip() == "False"
+
+
+def test_glaetten_veraendert_konstante_nicht_und_glaettet_spitze():
+    from src.cnn import KANALWERTE, glaetten
+    konstant = np.full((2, KANALWERTE + 5), 2.0)
+    assert np.allclose(glaetten(konstant), konstant)
+    spitze = np.zeros((1, KANALWERTE + 5))
+    spitze[0, 10] = 5.0
+    spitze[0, -1] = 7.0                                  # Kennzahl bleibt unverändert
+    geglaettet = glaetten(spitze, fenster=5)
+    assert np.isclose(geglaettet[0, :400].max(), 1.0)
+    assert np.isclose(geglaettet[0, :400].sum(), 5.0)
+    assert geglaettet[0, -1] == 7.0
+
+
+def test_kanal_abdecken_setzt_nur_diesen_kanal():
+    pytest.importorskip("torch")
+    from src.cnn import CnnKlassifikator, kanal_abdecken
+    _, merkmale, fahrer = _daten()
+    modell = CnnKlassifikator(**KLEIN).fit(merkmale, fahrer)
+    abgedeckt = kanal_abdecken(merkmale[:5], "brake", modell)
+    assert np.allclose(abgedeckt[:, 800:1200], modell.mittel_[0, 2, 0])
+    assert np.array_equal(abgedeckt[:, :800], merkmale[:5, :800])
+    assert np.array_equal(abgedeckt[:, 1200:], merkmale[:5, 1200:])
+
+
+def test_saliency_form_und_nicht_negativ():
+    pytest.importorskip("torch")
+    from src.cnn import CnnKlassifikator, saliency
+    _, merkmale, fahrer = _daten()
+    modell = CnnKlassifikator(**KLEIN).fit(merkmale[fahrer != "AAA"], fahrer[fahrer != "AAA"])
+    karte = saliency(modell, merkmale[:50], fahrer[:50])   # enthält AAA, das übergangen wird
+    assert karte.shape == (400, 4)
+    assert list(karte.columns) == ["speed", "throttle", "brake", "gear"]
+    assert (karte.to_numpy() >= 0).all() and karte.to_numpy().sum() > 0
+
+
+def test_gegen_team_braucht_teams():
+    pytest.importorskip("torch")
+    from src.cnn import CnnKlassifikator
+    _, merkmale, fahrer = _daten()
+    with pytest.raises(ValueError, match="gegen_team braucht teams"):
+        CnnKlassifikator(**KLEIN, gegen_team=0.3).fit(merkmale, fahrer)
+
+
+def test_cnn_mit_besten_einstellungen_liest_die_beste_zeile(tmp_path):
+    import pandas as pd
+    from src.cnn import CnnKlassifikator, cnn_mit_besten_einstellungen
+    pd.DataFrame({"breite": [1, 2], "epochen": [60, 30], "verschiebung": [10, 3],
+                  "accuracy": [0.9, 0.8], "seconds": [1.0, 1.0]}).to_csv(tmp_path / "tuning_cnn.csv", index=False)
+    modell = cnn_mit_besten_einstellungen(tmp_path, startwert=7)
+    assert (modell.breite, modell.epochen, modell.verschiebung, modell.startwert) == (1, 60, 10, 7)
+    assert isinstance(modell.breite, int)
+    standard = CnnKlassifikator()
+    ohne = cnn_mit_besten_einstellungen(tmp_path / "leer")
+    assert (ohne.breite, ohne.epochen, ohne.verschiebung) == (standard.breite, standard.epochen, standard.verschiebung)

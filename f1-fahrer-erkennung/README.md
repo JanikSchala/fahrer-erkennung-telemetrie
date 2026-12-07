@@ -8,6 +8,7 @@ Uni-Projekt (Maschinelles Lernen, OTH Regensburg): Kann ein Modell aus der Telem
 python3.12 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
+pip install -r requirements-cnn.txt   # nur für das 1D-CNN (Tests und Serverläufe); die Notebooks brauchen es nicht
 pytest -q
 ```
 
