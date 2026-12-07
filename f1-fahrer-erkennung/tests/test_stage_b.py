@@ -4,7 +4,7 @@ import pytest
 from src.aufbereitung import merkmalsmatrix, rennmittel_abziehen
 from src.models import make_models
 from src.stage_b import results_table, run_stage_b, stage_b_splits
-from src.splits import assert_no_leak
+from src.aufteilung import pruefe_keine_ueberschneidung
 from tests.kuenstliche_daten import kuenstliche_runden
 
 
@@ -43,7 +43,7 @@ def test_skip_races_are_never_tested_in_any_split():
         tested = set().union(*[set(races[te]) for _, te in folds])
         assert not tested & set(skip), split
         for tr, te in folds:
-            assert_no_leak(df, tr, te)
+            pruefe_keine_ueberschneidung(df, tr, te)
     loro = list(stage_b_splits(df, "loro", skip_races=skip))
     assert len(loro) == 6 and all(np.isin(np.flatnonzero(races == "2022-01"), tr).all() for tr, _ in loro)
 

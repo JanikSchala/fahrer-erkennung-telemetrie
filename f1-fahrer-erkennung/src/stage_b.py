@@ -15,7 +15,7 @@ from sklearn.model_selection import GroupKFold
 from src.konstanten import MINDESTRUNDEN_JE_FAHRER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, kontrollmatrix
 from src.evaluate import chance_level, evaluate_splits
-from src.splits import assert_no_leak
+from src.aufteilung import pruefe_keine_ueberschneidung
 
 Split = Literal["loro", "group10", "season"]
 Use = Literal["telemetry", "nuisance"]
@@ -59,7 +59,7 @@ def stage_b_splits(df: pd.DataFrame, split: Split, skip_races: Iterable[str] = (
     else:
         raise ValueError(split)
     for train, test in folds:
-        assert_no_leak(df, train, test)
+        pruefe_keine_ueberschneidung(df, train, test)
         yield train, test
 
 

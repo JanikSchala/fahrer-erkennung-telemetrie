@@ -17,7 +17,7 @@ from pathlib import Path
 from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.evaluate import evaluate_splits
 from src.models import make_models
-from src.splits import assert_no_leak
+from src.aufteilung import pruefe_keine_ueberschneidung
 from src.stage_a import run_stage_a, summarize_stage_a
 
 # Namen wie in make_models: make_pipeline benennt die Schritte nach der Klasse in Kleinbuchstaben.
@@ -102,7 +102,7 @@ def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = ZUFALLSST
 def _fold(df: pd.DataFrame, race: str) -> tuple[np.ndarray, np.ndarray]:
     races = df["race_id"].to_numpy()
     test, train = np.flatnonzero(races == race), np.flatnonzero(races != race)
-    assert_no_leak(df, train, test)
+    pruefe_keine_ueberschneidung(df, train, test)
     return train, test
 
 

@@ -2,7 +2,7 @@ import numpy as np
 
 from src.aufbereitung import merkmalsmatrix
 from src.models import make_models
-from src.splits import assert_no_leak
+from src.aufteilung import pruefe_keine_ueberschneidung
 from src.tuning import EXTENSIONS, GRIDS, evaluation_splits, pick_tuning_races, tune, tuning_splits
 from tests.kuenstliche_daten import kuenstliche_runden
 
@@ -30,7 +30,7 @@ def test_tuning_and_evaluation_races_never_overlap_as_test():
     assert not tune_test & eval_test
     assert tune_test | eval_test == set(races)
     for tr, te in list(tuning_splits(df, tune_races)) + list(evaluation_splits(df, tune_races)):
-        assert_no_leak(df, tr, te)
+        pruefe_keine_ueberschneidung(df, tr, te)
 
 
 def test_grids_only_name_existing_parameters():
