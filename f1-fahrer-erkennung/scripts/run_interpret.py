@@ -21,7 +21,7 @@ from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teamrelative_merkmale
 from src.interpret import importance_by_section, learning_curve_by_seasons, lda_projection
 from src.modelle import modelle_erzeugen
-from src.tuning import pick_tuning_races
+from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 SECTIONS = ["importance", "lasso", "curve", "projection"]
@@ -57,7 +57,7 @@ def main() -> None:
     warnings.filterwarnings("ignore")
 
     base = aufbereiten(merkmale_laden())
-    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
+    skip = tuning_rennen_waehlen(base[base["driver"].isin(geeignete_fahrer(base))])
     df = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
     print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer", flush=True)
 

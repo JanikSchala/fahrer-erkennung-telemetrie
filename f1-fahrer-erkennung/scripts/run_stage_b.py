@@ -20,7 +20,7 @@ from src.aufbereitung import raster_vergroebern, geeignete_fahrer, merkmalsmatri
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen, mit_gleich_gewichteten_fahrern
 from src.stage_b import results_table, run_stage_b
-from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
+from src.einstellungen_waehlen import GITTER_KONTROLLMODELL, tuning_rennen_waehlen, modelle_mit_besten_einstellungen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 SECTIONS = ["main", "balanced", "nuisance", "season", "shuffle", "channels", "grid", "align", "fuel", "teamrel"]
@@ -57,10 +57,10 @@ def main() -> None:
 
     raw = merkmale_laden()
     base = aufbereiten(raw)
-    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
+    skip = tuning_rennen_waehlen(base[base["driver"].isin(geeignete_fahrer(base))])
     print(f"{len(base)} Runden, {len(skip)} Tuning-Rennen nie im Test, n_jobs={n_jobs}", flush=True)
     models = modelle_erzeugen()
-    nuisance = {n: m for n, m in tuned_models("tuning_nuisance_").items() if n in NUISANCE_GRIDS}
+    nuisance = {n: m for n, m in modelle_mit_besten_einstellungen("tuning_nuisance_").items() if n in GITTER_KONTROLLMODELL}
     l2 = {"logreg_l2": models["logreg_l2"]}
 
     for section in a.sections:
@@ -103,7 +103,7 @@ def main() -> None:
             missing = [n for n in names if not (ERGEBNISORDNER / f"tuning_teamrel_{n}.csv").exists()]
             if missing:
                 raise SystemExit(f"Tuning fehlt: {missing} (run_tuning --team-relative)")
-            teamrel = {n: m for n, m in tuned_models("tuning_teamrel_").items() if n in names}
+            teamrel = {n: m for n, m in modelle_mit_besten_einstellungen("tuning_teamrel_").items() if n in names}
             rel = teammittel_abziehen(base).reset_index(drop=True)
             store("loro_teamrel", rel, teamrel, "loro", skip, n_jobs, preds=True)
             store("season_teamrel", rel, teamrel, "season", skip, n_jobs, preds=True)

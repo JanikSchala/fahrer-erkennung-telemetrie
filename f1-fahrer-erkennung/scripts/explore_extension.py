@@ -20,7 +20,7 @@ from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.stage_b import results_table, run_stage_b
 from src.stage_c import find_switchers, moved_team, run_stage_c
-from src.tuning import pick_tuning_races
+from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 ERA_DIR = DATENORDNER / "features_2018_2021"
@@ -30,7 +30,7 @@ LINEAR = ("logreg_l2", "lda")
 
 def era_b(n_jobs):
     e = aufbereiten(merkmale_laden(ERA_DIR))
-    skip = pick_tuning_races(e[e["driver"].isin(geeignete_fahrer(e))])
+    skip = tuning_rennen_waehlen(e[e["driver"].isin(geeignete_fahrer(e))])
     print(f"{len(e)} Runden, {len(geeignete_fahrer(e))} Fahrer", flush=True)
     models = modelle_erzeugen()
     res = run_stage_b(e, {n: models[n] for n in LINEAR}, "loro", skip_races=skip, n_jobs=n_jobs)
@@ -39,7 +39,7 @@ def era_b(n_jobs):
 
 def era_c(n_jobs):
     e = aufbereiten(merkmale_laden(ERA_DIR))
-    skip = pick_tuning_races(e[e["driver"].isin(geeignete_fahrer(e))])
+    skip = tuning_rennen_waehlen(e[e["driver"].isin(geeignete_fahrer(e))])
     print(find_switchers(e).to_string(), flush=True)
     outs = [run_stage_c(e, n, skip_races=skip, n_jobs=n_jobs, race_folds=5).assign(model=n) for n in LINEAR + ("logreg_l1",)]
     return pd.concat(outs, ignore_index=True)

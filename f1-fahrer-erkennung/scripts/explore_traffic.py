@@ -16,7 +16,7 @@ from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, a
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.stage_b import stage_b_splits
-from src.tuning import pick_tuning_races
+from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 THRESHOLDS = {"alle": None, "ab 1 s": 1.0, "ab 2 s": 2.0}
@@ -38,7 +38,7 @@ def main() -> None:
 
     base = aufbereiten(merkmale_laden())
     base = base.merge(load_gaps(), on=["race_id", "driver", "lap_number"], how="left")
-    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
+    skip = tuning_rennen_waehlen(base[base["driver"].isin(geeignete_fahrer(base))])
     df = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
     X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     gap = df["gap_ahead_s"].to_numpy()

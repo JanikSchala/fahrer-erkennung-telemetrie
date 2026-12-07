@@ -15,7 +15,7 @@ import warnings
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
 from src.stage_c import find_switchers, run_stage_c
-from src.tuning import pick_tuning_races
+from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
 MODELS = ["logreg_l2", "lda", "forest", "logreg_l1"]
@@ -31,7 +31,7 @@ def main() -> None:
     warnings.filterwarnings("ignore")
 
     df = aufbereiten(merkmale_laden())
-    skip = pick_tuning_races(df[df["driver"].isin(geeignete_fahrer(df))])
+    skip = tuning_rennen_waehlen(df[df["driver"].isin(geeignete_fahrer(df))])
     print(f"{len(df)} Runden, {len(find_switchers(df))} Wechsel, Tuning-Rennen {skip}", flush=True)
     for name in a.models:
         path = ERGEBNISORDNER / (f"stage_c_{name}.csv" if a.race_folds else f"stage_c_samerace_{name}.csv")
