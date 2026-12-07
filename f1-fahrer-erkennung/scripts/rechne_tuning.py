@@ -1,6 +1,6 @@
 """Tuning der Einstellungen auf den Tuning-Rennen (Daten von Stufe B).
 
-Aufruf: python -m scripts.rechne_tuning [modell ...] [--prozesse 4] [--kontrollmodell | --teamrelativ] [--nachtrag]
+Aufruf: python -m scripts.rechne_tuning [modell ...] [--prozesse 4] [--kontrollmodell] [--teamrelativ] [--nachtrag]
 
 Schreibt results/tuning_<modell>.csv. Vorhandene Dateien werden nicht neu gerechnet, --neu-rechnen erzwingt es.
 Nutzt höchstens HOECHSTENS_PROZESSE Prozesse je Lauf (der Server wird geteilt).

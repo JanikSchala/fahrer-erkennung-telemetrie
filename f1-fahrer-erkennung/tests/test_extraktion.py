@@ -153,7 +153,7 @@ def test_aufruf_mit_abstaenden_laedt_nur_die_abstaende(tmp_path, monkeypatch):
 
 
 def test_aufruf_lehnt_unbekannte_sitzung_ab(tmp_path, monkeypatch):
-    monkeypatch.setattr(extraktion, "alle_rennen_extrahieren", lambda *a, **k: pytest.fail("darf nicht laden"))
+    monkeypatch.setattr(extraktion, "alle_rennen_extrahieren", lambda *argumente, **schluesselwoerter: pytest.fail("darf nicht laden"))
     with pytest.raises(SystemExit):
         extraktion.main(["--sitzung", "q", "--zielordner", str(tmp_path), "--protokoll", str(tmp_path / "l.csv")])
 

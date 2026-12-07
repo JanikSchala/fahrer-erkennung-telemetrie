@@ -46,8 +46,8 @@ def test_nie_testen_rennen_sind_in_keiner_aufteilung_im_test():
         assert not getestet & set(ausgenommen), aufteilung
         for training, test in aufteilungen:
             pruefe_keine_ueberschneidung(runden, training, test)
-    loro = list(aufteilungen_stufe_b(runden, "loro", nie_testen=ausgenommen))
-    assert len(loro) == 6 and all(np.isin(np.flatnonzero(rennen == "2022-01"), training).all() for training, _ in loro)
+    je_rennen = list(aufteilungen_stufe_b(runden, "loro", nie_testen=ausgenommen))
+    assert len(je_rennen) == 6 and all(np.isin(np.flatnonzero(rennen == "2022-01"), training).all() for training, _ in je_rennen)
 
 
 def test_vorhersagen_und_ergebnistabelle():

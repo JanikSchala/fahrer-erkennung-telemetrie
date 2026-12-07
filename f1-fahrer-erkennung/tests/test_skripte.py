@@ -41,3 +41,25 @@ def test_herkunft_nennt_nur_vorhandene_skripte():
     assert skripte
     fehlend = [skript for skript in skripte if not (PROJEKTORDNER / (skript.replace(".", "/") + ".py")).exists()]
     assert not fehlend, fehlend
+
+
+def test_stufe_b_speichern_schreibt_dieselben_dateien_und_spalten(tmp_path, monkeypatch):
+    # Review: der Teil-String-Test oben fände einen falsch zusammengesetzten Dateinamen nicht. Hier wird
+    # wirklich gespeichert und mit der echten CSV aus results/ verglichen.
+    import pandas as pd
+
+    import scripts.rechne_stufe_b as rechne_stufe_b
+    from src.aufbereitung import rennmittel_abziehen
+    from src.modelle import modelle_erzeugen
+    from tests.kuenstliche_daten import kuenstliche_runden
+
+    monkeypatch.setattr(rechne_stufe_b, "ERGEBNISORDNER", tmp_path)
+    runden = rennmittel_abziehen(kuenstliche_runden(fahrersignal=2.0))
+    modelle = {"lda": modelle_erzeugen()["lda"]}
+    rechne_stufe_b.stufe_b_speichern("loro", runden, modelle, "loro", nie_testen=[], prozesse=1,
+                                      vorhersagen_speichern=True, mindestrunden=10)
+    assert sorted(datei.name for datei in tmp_path.iterdir()) == ["stage_b_loro_lda.csv", "stage_b_pred_loro_lda.csv"]
+    for datei in ("stage_b_loro_lda.csv", "stage_b_pred_loro_lda.csv"):
+        echte_datei = PROJEKTORDNER / "results" / datei
+        if echte_datei.exists():
+            assert list(pd.read_csv(tmp_path / datei, nrows=0).columns) == list(pd.read_csv(echte_datei, nrows=0).columns), datei

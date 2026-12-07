@@ -28,7 +28,7 @@ def test_gleich_gewichtete_fahrer_fuer_jede_modellart():
     modelle = modelle_erzeugen()
     for name in ("logreg_l2", "logreg_l1", "tree", "forest"):
         einstellungen = mit_gleich_gewichteten_fahrern(modelle[name]).get_params()
-        schluessel = next(s for s in einstellungen if s.endswith("class_weight"))
+        schluessel = next(parameter for parameter in einstellungen if parameter.endswith("class_weight"))
         assert einstellungen[schluessel] == "balanced", name
     assert modelle["logreg_l2"].get_params()["logisticregression__class_weight"] is None   # Original unverändert
 
