@@ -14,7 +14,7 @@ import warnings
 
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
-from src.stage_c import find_switchers, run_stage_c
+from src.stufe_c import teamwechsel_finden, stufe_c_rechnen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -32,14 +32,14 @@ def main() -> None:
 
     df = aufbereiten(merkmale_laden())
     skip = tuning_rennen_waehlen(df[df["driver"].isin(geeignete_fahrer(df))])
-    print(f"{len(df)} Runden, {len(find_switchers(df))} Wechsel, Tuning-Rennen {skip}", flush=True)
+    print(f"{len(df)} Runden, {len(teamwechsel_finden(df))} Wechsel, Tuning-Rennen {skip}", flush=True)
     for name in a.models:
         path = ERGEBNISORDNER / (f"stage_c_{name}.csv" if a.race_folds else f"stage_c_samerace_{name}.csv")
         if path.exists():
             print(f"  {name}: vorhanden", flush=True)
             continue
         t0 = time.perf_counter()
-        out = run_stage_c(df, name, skip_races=skip, n_jobs=n_jobs, race_folds=a.race_folds or None)
+        out = stufe_c_rechnen(df, name, nie_testen=skip, prozesse=n_jobs, rennen_gruppen=a.race_folds or None)
         out.assign(seconds=time.perf_counter() - t0).to_csv(path, index=False)
         print(f"  {name}: als er selbst {out['share_as_driver'].mean():.3f}, "
               f"als neues Team {out['share_as_new_team_driver'].mean():.3f}, {time.perf_counter() - t0:.0f} s", flush=True)

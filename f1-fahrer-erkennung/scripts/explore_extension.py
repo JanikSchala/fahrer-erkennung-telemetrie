@@ -19,7 +19,7 @@ from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, a
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.stufe_b import ergebnistabelle, stufe_b_rechnen
-from src.stage_c import find_switchers, moved_team, run_stage_c
+from src.stufe_c import hat_team_gewechselt, stufe_c_rechnen, teamwechsel_finden
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
@@ -40,8 +40,8 @@ def era_b(n_jobs):
 def era_c(n_jobs):
     e = aufbereiten(merkmale_laden(ERA_DIR))
     skip = tuning_rennen_waehlen(e[e["driver"].isin(geeignete_fahrer(e))])
-    print(find_switchers(e).to_string(), flush=True)
-    outs = [run_stage_c(e, n, skip_races=skip, n_jobs=n_jobs, race_folds=5).assign(model=n) for n in LINEAR + ("logreg_l1",)]
+    print(teamwechsel_finden(e).to_string(), flush=True)
+    outs = [stufe_c_rechnen(e, n, nie_testen=skip, prozesse=n_jobs, rennen_gruppen=5).assign(model=n) for n in LINEAR + ("logreg_l1",)]
     return pd.concat(outs, ignore_index=True)
 
 
@@ -56,7 +56,7 @@ def cross(n_jobs):
         drivers = counts[counts >= 100].index
         train = np.flatnonzero(tr_mask & np.isin(y, drivers))
         test = np.flatnonzero((years == year + 1) & np.isin(y, drivers))
-        moved = moved_team(df.iloc[test], df.iloc[train], year + 1)
+        moved = hat_team_gewechselt(df.iloc[test], df.iloc[train], year + 1)
         for name in LINEAR:
             r = ueber_aufteilungen_bewerten(models[name], X, y, [(train, test)], prozesse=1)
             ok = r.wahre_fahrer == r.vorhergesagte_fahrer
