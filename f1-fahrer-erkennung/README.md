@@ -14,7 +14,7 @@ pytest -q
 ## Daten ziehen
 
 ```bash
-python -m src.extract --years 2022 2023 2024 2025
+python -m src.extraktion --jahre 2022 2023 2024 2025
 ```
 
 Der Lauf ist wieder aufnehmbar (vorhandene Dateien werden übersprungen). Ergebnis: `data/features/{jahr}_{runde}.parquet` und `data/extraction_log.csv`.
@@ -25,10 +25,10 @@ Die F1-Live-Timing-Seite verlangt für neue Downloads inzwischen ein F1-Konto. F
 
 ```bash
 source ~/.f1env
-python -m src.extract --years 2018 2019 2020 2021 --out-dir data/features_2018_2021 --log data/extraction_log_2018_2021.csv < /dev/null
-python -m src.extract --session Q --years 2022 2023 2024 2025 --out-dir data/features_quali --log data/extraction_log_quali.csv < /dev/null
-python -m src.extract --gaps --years 2022 2023 2024 2025 --out-dir data/traffic --log data/traffic_log.csv < /dev/null
-python -m src.extract --gaps --years 2018 2019 2020 2021 --out-dir data/traffic --log data/traffic_log_2018_2021.csv < /dev/null
+python -m src.extraktion --jahre 2018 2019 2020 2021 --zielordner data/features_2018_2021 --protokoll data/extraction_log_2018_2021.csv < /dev/null
+python -m src.extraktion --sitzung Q --jahre 2022 2023 2024 2025 --zielordner data/features_quali --protokoll data/extraction_log_quali.csv < /dev/null
+python -m src.extraktion --abstaende --jahre 2022 2023 2024 2025 --zielordner data/traffic --protokoll data/traffic_log.csv < /dev/null
+python -m src.extraktion --abstaende --jahre 2018 2019 2020 2021 --zielordner data/traffic --protokoll data/traffic_log_2018_2021.csv < /dev/null
 ```
 
 `< /dev/null` verhindert, dass FastF1 im Terminal nach dem Konto fragt und hängen bleibt. FastF1 erlaubt nur eine begrenzte Zahl von Abrufen pro Stunde; der Lauf wartet dann von selbst.
