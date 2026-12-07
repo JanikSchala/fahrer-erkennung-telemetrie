@@ -6,3 +6,7 @@ results/figures/
 __pycache__/
 .ipynb_checkpoints/
 graphify-out/
+.archify/
+docs/uebersicht/
+.DS_Store
+data/*.out
