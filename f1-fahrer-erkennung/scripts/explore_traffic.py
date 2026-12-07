@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from src.config import DATA_DIR, RESULT_DIR
+from src.config import DATA_DIR, RESULT_DIR, SEED
 from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
 from src.evaluate import evaluate_splits
 from src.models import make_models
@@ -31,7 +31,7 @@ def load_gaps() -> pd.DataFrame:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--n-jobs", type=int, default=8)
+    ap.add_argument("--n-jobs", type=int, default=9)
     a = ap.parse_args()
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
@@ -47,8 +47,14 @@ def main() -> None:
 
     models = make_models()
     rows = []
+    variants = {}
+    rng = np.random.default_rng(SEED)
     for variant, thr in THRESHOLDS.items():
         keep = np.ones(len(df), bool) if thr is None else ~(gap < thr)     # NaN-Abstand bleibt drin
+        variants[variant] = keep
+        if thr is not None:      # Kontrolle: gleich viele Runden zufällig weglassen statt der Verkehrsrunden
+            variants[f"zufällig wie {variant}"] = rng.random(len(df)) < keep.mean()
+    for variant, keep in variants.items():
         vfolds = [(tr[keep[tr]], te) for tr, te in folds]
         for name in ("logreg_l2", "lda"):
             r = evaluate_splits(models[name], X, y, vfolds, n_jobs=n_jobs)

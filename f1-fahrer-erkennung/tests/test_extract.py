@@ -104,7 +104,7 @@ def test_gap_ahead_is_time_since_other_car_crossed_line():
     # B Runde 2 startet bei 92,0; zuletzt kreuzte A bei 90,0 die Linie -> 2,0 s
     assert g.iloc[3] == pytest.approx(2.0)
     # A Runde 2 startet bei 90,0; B kreuzte zuletzt bei 0,5 (Start Runde 1) nicht als Rundenende -> nur Rundenenden zählen
-    assert np.isnan(g.iloc[2]) or g.iloc[2] > 80
+    assert np.isnan(g.iloc[2])
     # erste Runde: niemand hat vorher eine Runde beendet
     assert np.isnan(g.iloc[0])
 
@@ -135,6 +135,7 @@ def test_main_passes_session_and_out_dir(tmp_path, monkeypatch):
              "--log", str(tmp_path / "log.csv")])
     assert seen["years"] == [2019] and seen["out_dir"] == tmp_path / "q"
     assert seen["extract_fn"].keywords["session"] == "Q"
+    assert seen["extract_fn"].keywords["min_clean_laps"] == ex.MIN_CLEAN_LAPS_QUALI
     assert (tmp_path / "log.csv").exists()
 
 
@@ -149,3 +150,23 @@ def test_main_gaps_mode_uses_race_gaps(tmp_path, monkeypatch):
     monkeypatch.setattr(ex, "run_extraction", fake_run)
     ex.main(["--years", "2022", "--gaps", "--out-dir", str(tmp_path / "t"), "--log", str(tmp_path / "l.csv")])
     assert seen["extract_fn"].func is ex.race_gaps
+
+
+def test_main_rejects_unknown_session(tmp_path, monkeypatch):
+    import src.extract as ex
+    monkeypatch.setattr(ex, "run_extraction", lambda *a, **k: pytest.fail("darf nicht laden"))
+    with pytest.raises(SystemExit):
+        ex.main(["--session", "q", "--out-dir", str(tmp_path), "--log", str(tmp_path / "l.csv")])
+
+
+def test_gap_ahead_ignores_laps_without_times():
+    from src.extract import gap_ahead
+    laps = pd.DataFrame({
+        "Driver": ["A", "B", "B"],
+        "LapNumber": [1, 1, 2],
+        "LapStartTime": _td([0.0, 1.0, np.nan]),
+        "Time": _td([90.0, np.nan, 185.0]),
+    })
+    g = gap_ahead(laps)
+    assert np.isnan(g.iloc[2])                       # ohne Startzeit kein Abstand
+    assert np.isnan(g.iloc[0]) and np.isnan(g.iloc[1])

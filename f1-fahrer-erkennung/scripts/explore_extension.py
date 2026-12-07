@@ -63,7 +63,8 @@ def cross(n_jobs):
             mv = moved[np.searchsorted(test, r.test_index)]
             rows.append(dict(train=year, test=year + 1, model=name, n_drivers=len(drivers), accuracy=r.accuracy,
                              same_team=ok[~mv].mean(), moved_team=ok[mv].mean() if mv.any() else np.nan,
-                             n_moved_laps=int(mv.sum()), chance=1 / len(drivers)))
+                             n_moved_laps=int(mv.sum()), n_moved_drivers=int(len(set(r.y_true[mv]))),
+                             chance=1 / len(drivers)))
             print(rows[-1], flush=True)
     return pd.DataFrame(rows)
 

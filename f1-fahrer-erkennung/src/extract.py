@@ -86,7 +86,11 @@ def _empty() -> pd.DataFrame:
 
 def gap_ahead(laps: pd.DataFrame) -> pd.Series:
     """Je Runde: Sekunden seit ein anderes Auto zuletzt die Ziellinie überquert hat (Rundenende),
-    gemessen am Start dieser Runde. NaN, wenn vorher kein anderes Auto eine Runde beendet hat."""
+    gemessen am Start dieser Runde. NaN, wenn vorher kein anderes Auto eine Runde beendet hat.
+
+    Gemessen wird nur an der Ziellinie, nicht über die ganze Runde. Überrundete Autos zählen als Vordermann
+    (ihre Luft stört genauso). Runden ohne Endzeit (Time fehlt) fehlen als Vordermann; der Abstand wird dann
+    überschätzt. Runden mit Boxenstopp zählen mit ihrer Endzeit ebenfalls als Vordermann."""
     end = laps["Time"].dt.total_seconds().to_numpy()
     who = laps["Driver"].to_numpy()
     ok = ~np.isnan(end)
@@ -227,7 +231,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="FastF1-Rundenmerkmale extrahieren")
     ap.add_argument("--years", nargs="+", type=int, default=list(SEASONS))
     ap.add_argument("--force", action="store_true")
-    ap.add_argument("--session", default="R", help="R (Rennen) oder Q (Qualifying)")
+    ap.add_argument("--session", default="R", choices=["R", "Q"], help="R (Rennen) oder Q (Qualifying)")
     ap.add_argument("--gaps", action="store_true", help="nur Abstand zum Vordermann je Runde (ohne Telemetrie)")
     ap.add_argument("--out-dir", type=Path, default=FEATURE_DIR)
     ap.add_argument("--log", type=Path, default=DATA_DIR / "extraction_log.csv")
