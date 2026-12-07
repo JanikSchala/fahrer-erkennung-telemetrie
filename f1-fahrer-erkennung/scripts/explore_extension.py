@@ -15,7 +15,7 @@ import pandas as pd
 from sklearn.model_selection import GroupKFold
 
 from src.konstanten import DATENORDNER, ERGEBNISORDNER
-from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
+from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.evaluate import evaluate_splits
 from src.models import make_models
 from src.stage_b import results_table, run_stage_b
@@ -29,25 +29,25 @@ LINEAR = ("logreg_l2", "lda")
 
 
 def era_b(n_jobs):
-    e = prepare(load_features(ERA_DIR))
-    skip = pick_tuning_races(e[e["driver"].isin(eligible_drivers(e))])
-    print(f"{len(e)} Runden, {len(eligible_drivers(e))} Fahrer", flush=True)
+    e = aufbereiten(merkmale_laden(ERA_DIR))
+    skip = pick_tuning_races(e[e["driver"].isin(geeignete_fahrer(e))])
+    print(f"{len(e)} Runden, {len(geeignete_fahrer(e))} Fahrer", flush=True)
     models = make_models()
     res = run_stage_b(e, {n: models[n] for n in LINEAR}, "loro", skip_races=skip, n_jobs=n_jobs)
     return results_table(res)
 
 
 def era_c(n_jobs):
-    e = prepare(load_features(ERA_DIR))
-    skip = pick_tuning_races(e[e["driver"].isin(eligible_drivers(e))])
+    e = aufbereiten(merkmale_laden(ERA_DIR))
+    skip = pick_tuning_races(e[e["driver"].isin(geeignete_fahrer(e))])
     print(find_switchers(e).to_string(), flush=True)
     outs = [run_stage_c(e, n, skip_races=skip, n_jobs=n_jobs, race_folds=5).assign(model=n) for n in LINEAR + ("logreg_l1",)]
     return pd.concat(outs, ignore_index=True)
 
 
 def cross(n_jobs):
-    df = pd.concat([prepare(load_features(ERA_DIR)), prepare(load_features())], ignore_index=True)
-    X, y, years = feature_matrix(df), df["driver"].to_numpy(), df["year"].to_numpy()
+    df = pd.concat([aufbereiten(merkmale_laden(ERA_DIR)), aufbereiten(merkmale_laden())], ignore_index=True)
+    X, y, years = merkmalsmatrix(df), df["driver"].to_numpy(), df["year"].to_numpy()
     models = make_models()
     rows = []
     for year in range(2018, 2025):
@@ -70,12 +70,12 @@ def cross(n_jobs):
 
 
 def quali(n_jobs):
-    race = prepare(load_features())
-    race = race[race["driver"].isin(eligible_drivers(race))].reset_index(drop=True)
-    q = prepare(load_features(QUALI_DIR), fuel_trend=False)      # Qualifying: kein Kraftstoff-Trend
+    race = aufbereiten(merkmale_laden())
+    race = race[race["driver"].isin(geeignete_fahrer(race))].reset_index(drop=True)
+    q = aufbereiten(merkmale_laden(QUALI_DIR), kraftstoff_trend=False)      # Qualifying: kein Kraftstoff-Trend
     q = q[q["driver"].isin(set(race["driver"]))].reset_index(drop=True)
     df = pd.concat([race.assign(session="R"), q.assign(session="Q")], ignore_index=True)
-    X, y = feature_matrix(df), df["driver"].to_numpy()
+    X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     rid, is_q = df["race_id"].to_numpy(), (df["session"] == "Q").to_numpy()
     races = np.unique(rid[~is_q])
     folds_r, folds_q = [], []

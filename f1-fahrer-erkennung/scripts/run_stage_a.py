@@ -9,7 +9,7 @@ import time
 import warnings
 
 from src.konstanten import ERGEBNISORDNER
-from src.dataset import eligible_drivers, load_features, prepare
+from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
 from src.results import cached
 from src.stage_a import run_stage_a, summarize_stage_a
 from src.tuning import STAGE_A_GRIDS, pick_tuning_races, tuned_models
@@ -25,8 +25,8 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    df = prepare(load_features())
-    tuning_races = pick_tuning_races(df[df["driver"].isin(eligible_drivers(df))])
+    df = aufbereiten(merkmale_laden())
+    tuning_races = pick_tuning_races(df[df["driver"].isin(geeignete_fahrer(df))])
     print(f"{len(df)} Runden, Tuning-Rennen ausgenommen: {len(tuning_races)}, n_jobs={n_jobs}", flush=True)
     for mode in ("same_race_halves", "loro"):
         missing = [n for n in STAGE_A_GRIDS if not (ERGEBNISORDNER / f"tuning_stage_a_{mode}_{n}.csv").exists()]

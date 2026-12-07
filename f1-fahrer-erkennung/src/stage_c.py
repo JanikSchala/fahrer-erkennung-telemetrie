@@ -14,7 +14,7 @@ from joblib import Parallel, delayed
 from sklearn.base import BaseEstimator, clone
 from sklearn.exceptions import ConvergenceWarning
 
-from src.dataset import feature_matrix
+from src.aufbereitung import merkmalsmatrix
 from src.models import make_models
 
 
@@ -89,8 +89,8 @@ def _fit_predict(df: pd.DataFrame, train: np.ndarray, test: np.ndarray, base: Ba
     train_df = train_df[train_df["driver"].isin(counts.index[counts >= min_laps])]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        fitted = clone(base).fit(feature_matrix(train_df), train_df["driver"].to_numpy())
-    return np.flatnonzero(test), fitted.predict(feature_matrix(df[test])), train_df["driver"].nunique()
+        fitted = clone(base).fit(merkmalsmatrix(train_df), train_df["driver"].to_numpy())
+    return np.flatnonzero(test), fitted.predict(merkmalsmatrix(df[test])), train_df["driver"].nunique()
 
 
 def _summarize(df: pd.DataFrame, sw, model_name: str, idx: np.ndarray, pred: np.ndarray, chance: float,

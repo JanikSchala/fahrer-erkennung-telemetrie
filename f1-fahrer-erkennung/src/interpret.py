@@ -11,7 +11,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
 from src.konstanten import KANAELE, MINDESTRUNDEN_JE_FAHRER, KENNZAHLEN, ZUFALLSSTARTWERT
-from src.dataset import eligible_drivers, feature_matrix
+from src.aufbereitung import geeignete_fahrer, merkmalsmatrix
 from src.evaluate import top_k_accuracy
 from src.models import make_models
 
@@ -25,16 +25,16 @@ def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int 
     """
     years = df["year"].to_numpy()
     in_year = lambda y: set(df.loc[years == y, "driver"])
-    classes = sorted(set(eligible_drivers(df, min_laps)) & in_year(test_year) & in_year(test_year - 1))
+    classes = sorted(set(geeignete_fahrer(df, min_laps)) & in_year(test_year) & in_year(test_year - 1))
     known = df["driver"].isin(classes).to_numpy()
     test = known & (years == test_year) & ~df["race_id"].isin(set(skip_races)).to_numpy()
-    X_test, y_test = feature_matrix(df[test]), df.loc[test, "driver"].to_numpy()
+    X_test, y_test = merkmalsmatrix(df[test]), df.loc[test, "driver"].to_numpy()
 
     rows = []
     for k in (1, 2, 3):
         first = test_year - k
         train = known & (years >= first) & (years < test_year)
-        X_train, y_train = feature_matrix(df[train]), df.loc[train, "driver"].to_numpy()
+        X_train, y_train = merkmalsmatrix(df[train]), df.loc[train, "driver"].to_numpy()
         model = clone(make_models()[model_name]).fit(X_train, y_train)
         rows.append(dict(n_train_seasons=k,
                          train_years=str(test_year - 1) if k == 1 else f"{first}-{test_year - 1}",

@@ -13,7 +13,7 @@ from sklearn.base import BaseEstimator
 from sklearn.model_selection import GroupKFold
 
 from src.konstanten import MINDESTRUNDEN_JE_FAHRER
-from src.dataset import eligible_drivers, feature_matrix, nuisance_matrix
+from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, kontrollmatrix
 from src.evaluate import chance_level, evaluate_splits
 from src.splits import assert_no_leak
 
@@ -73,9 +73,9 @@ def _within_team(p: pd.DataFrame) -> float:
 def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split, use: Use = "telemetry",
                 min_laps: int = MINDESTRUNDEN_JE_FAHRER, channels: tuple[str, ...] | None = None,
                 skip_races: Iterable[str] = (), n_jobs: int = 1) -> dict[str, StageBResult]:
-    """Alle Modelle auf den eligible_drivers bewerten. use="nuisance" nutzt nur die Kontrollmerkmale."""
-    df = df[df["driver"].isin(eligible_drivers(df, min_laps))].reset_index(drop=True)
-    X = feature_matrix(df, channels) if use == "telemetry" else nuisance_matrix(df)
+    """Alle Modelle auf den geeignete_fahrer bewerten. use="nuisance" nutzt nur die Kontrollmerkmale."""
+    df = df[df["driver"].isin(geeignete_fahrer(df, min_laps))].reset_index(drop=True)
+    X = merkmalsmatrix(df, channels) if use == "telemetry" else kontrollmatrix(df)
     y = df["driver"].to_numpy()
     folds = list(stage_b_splits(df, split, skip_races))
     team_in_race = df.groupby(["race_id", "driver"])["team"].first().to_dict()

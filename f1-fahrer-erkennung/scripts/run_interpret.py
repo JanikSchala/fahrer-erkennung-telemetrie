@@ -18,7 +18,7 @@ import pandas as pd
 from sklearn.base import clone
 
 from src.konstanten import ERGEBNISORDNER
-from src.dataset import eligible_drivers, feature_matrix, load_features, prepare, team_relative
+from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teamrelative_merkmale
 from src.interpret import importance_by_section, learning_curve_by_seasons, lda_projection
 from src.models import make_models
 from src.tuning import pick_tuning_races
@@ -32,7 +32,7 @@ def importance(df, teamrel, n_jobs):
     out = None
     for tag, data, target in (("driver", df, "driver"), ("team", df, "team"), ("teamrel", teamrel, "driver")):
         t0 = time.perf_counter()
-        m = clone(forest).fit(feature_matrix(data), data[target].to_numpy())
+        m = clone(forest).fit(merkmalsmatrix(data), data[target].to_numpy())
         imp = importance_by_section(m.feature_importances_).rename(columns={"importance": f"importance_{tag}"})
         out = imp if out is None else out.assign(**{f"importance_{tag}": imp[f"importance_{tag}"]})
         print(f"  importance/{tag}: {time.perf_counter() - t0:.0f} s", flush=True)
@@ -40,7 +40,7 @@ def importance(df, teamrel, n_jobs):
 
 
 def lasso(df):
-    m = make_models()["logreg_l1"].fit(feature_matrix(df), df["driver"].to_numpy())
+    m = make_models()["logreg_l1"].fit(merkmalsmatrix(df), df["driver"].to_numpy())
     coef = m[-1].coef_                                  # Klassen x Merkmale, auf standardisierten Merkmalen
     sections = importance_by_section(np.zeros(coef.shape[1]))[["channel", "position"]]
     summary = sections.assign(n_nonzero=(coef != 0).sum(axis=0), mean_abs=np.abs(coef).mean(axis=0))
@@ -56,15 +56,15 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    base = prepare(load_features())
-    skip = pick_tuning_races(base[base["driver"].isin(eligible_drivers(base))])
-    df = base[base["driver"].isin(eligible_drivers(base))].reset_index(drop=True)
+    base = aufbereiten(merkmale_laden())
+    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
+    df = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
     print(f"{len(df)} Runden, {df['driver'].nunique()} Fahrer", flush=True)
 
     for section in a.sections:
         t0 = time.perf_counter()
         if section == "importance" and not (ERGEBNISORDNER / "importance_forest.csv").exists():
-            importance(df, team_relative(base, eligible_drivers(base)), n_jobs).to_csv(ERGEBNISORDNER / "importance_forest.csv", index=False)
+            importance(df, teamrelative_merkmale(base, geeignete_fahrer(base)), n_jobs).to_csv(ERGEBNISORDNER / "importance_forest.csv", index=False)
         elif section == "lasso" and not (ERGEBNISORDNER / "lasso_coef.csv").exists():
             summary, by_driver = lasso(df)
             by_driver.to_csv(ERGEBNISORDNER / "lasso_coef_by_driver.csv", index=False)
@@ -73,7 +73,7 @@ def main() -> None:
             pd.concat([learning_curve_by_seasons(base, m, skip_races=skip) for m in ("lda", "logreg_l2")],
                       ignore_index=True).to_csv(ERGEBNISORDNER / "learning_curve.csv", index=False)
         elif section == "projection" and not (ERGEBNISORDNER / "lda_projection.csv").exists():
-            Z, ev = lda_projection(feature_matrix(df), df["driver"].to_numpy())
+            Z, ev = lda_projection(merkmalsmatrix(df), df["driver"].to_numpy())
             df[["race_id", "year", "driver", "team"]].assign(
                 z1=Z[:, 0], z2=Z[:, 1], explained_1=ev[0], explained_2=ev[1]).to_csv(
                 ERGEBNISORDNER / "lda_projection.csv", index=False)

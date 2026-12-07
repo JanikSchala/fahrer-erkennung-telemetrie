@@ -18,7 +18,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import roc_auc_score
 
-from src.dataset import feature_matrix
+from src.aufbereitung import merkmalsmatrix
 
 Mode = Literal["same_race_halves", "loro"]
 MIN_SHARED_RACES = 3
@@ -87,7 +87,7 @@ def run_stage_a(df: pd.DataFrame, models: dict[str, BaseEstimator], mode: Mode,
     n_jobs verteilt die Duelle auf Kerne.
     """
     df = df.reset_index(drop=True)
-    X = feature_matrix(df)
+    X = merkmalsmatrix(df)
     races, drivers, laps = (df[c].to_numpy() for c in ("race_id", "driver", "lap_number"))
     all_duels = teammate_pairs(df, min_laps)
     shared: dict = {}

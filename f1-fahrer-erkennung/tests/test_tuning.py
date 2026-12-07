@@ -1,14 +1,14 @@
 import numpy as np
 
-from src.dataset import feature_matrix
+from src.aufbereitung import merkmalsmatrix
 from src.models import make_models
 from src.splits import assert_no_leak
 from src.tuning import EXTENSIONS, GRIDS, evaluation_splits, pick_tuning_races, tune, tuning_splits
-from tests.synthetic import make_synthetic
+from tests.kuenstliche_daten import kuenstliche_runden
 
 
 def test_pick_tuning_races_is_stratified_and_deterministic():
-    df = make_synthetic(n_races=8, races_per_year=4)
+    df = kuenstliche_runden(anzahl_rennen=8, rennen_je_jahr=4)
     a = pick_tuning_races(df, per_year=2, seed=1)
     assert a == pick_tuning_races(df, per_year=2, seed=1)
     assert len(a) == 4 and len(set(a)) == 4
@@ -16,12 +16,12 @@ def test_pick_tuning_races_is_stratified_and_deterministic():
 
 
 def test_pick_tuning_races_takes_all_if_year_has_fewer():
-    df = make_synthetic(n_races=4, races_per_year=2)
+    df = kuenstliche_runden(anzahl_rennen=4, rennen_je_jahr=2)
     assert len(pick_tuning_races(df, per_year=5)) == 4
 
 
 def test_tuning_and_evaluation_races_never_overlap_as_test():
-    df = make_synthetic(n_races=8, races_per_year=4)
+    df = kuenstliche_runden(anzahl_rennen=8, rennen_je_jahr=4)
     tune_races = pick_tuning_races(df, per_year=1)
     races = df["race_id"].to_numpy()
     tune_test = set().union(*[set(races[te]) for _, te in tuning_splits(df, tune_races)])
@@ -43,8 +43,8 @@ def test_grids_only_name_existing_parameters():
 
 
 def test_tune_returns_sorted_table_with_best_first():
-    df = make_synthetic(driver_signal=2.0)
-    X, y = feature_matrix(df), df["driver"].to_numpy()
+    df = kuenstliche_runden(fahrersignal=2.0)
+    X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     races = pick_tuning_races(df, per_year=1)
     grid = {"knn": {"kneighborsclassifier__n_neighbors": [3, 15]}}
     table = tune("knn", X, y, df, races, grid=grid["knn"])
@@ -81,9 +81,9 @@ def test_models_use_best_tuning_settings():
 
 
 def test_tune_stage_a_scores_only_tuning_races():
-    from src.dataset import subtract_race_mean
+    from src.aufbereitung import rennmittel_abziehen
     from src.tuning import STAGE_A_GRIDS, tune_stage_a
-    df = subtract_race_mean(make_synthetic(driver_signal=2.0))
+    df = rennmittel_abziehen(kuenstliche_runden(fahrersignal=2.0))
     grid = {"kneighborsclassifier__n_neighbors": [3, 5]}
     table = tune_stage_a("knn", df, ["2022-01", "2023-01"], "same_race_halves", grid=grid)
     assert len(table) == 2 and table["mean_acc"].is_monotonic_decreasing

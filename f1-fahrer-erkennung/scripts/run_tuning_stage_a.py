@@ -7,7 +7,7 @@ import argparse
 import warnings
 
 from src.konstanten import ERGEBNISORDNER
-from src.dataset import eligible_drivers, load_features, prepare
+from src.aufbereitung import geeignete_fahrer, merkmale_laden, aufbereiten
 from src.results import cached
 from src.tuning import STAGE_A_EXTENSIONS, STAGE_A_GRIDS, pick_tuning_races, tune_stage_a
 
@@ -26,8 +26,8 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    df = prepare(load_features())
-    races = pick_tuning_races(df[df["driver"].isin(eligible_drivers(df))])
+    df = aufbereiten(merkmale_laden())
+    races = pick_tuning_races(df[df["driver"].isin(geeignete_fahrer(df))])
     print(f"{a.mode}: {len(df)} Runden, {len(races)} Tuning-Rennen, n_jobs={n_jobs}", flush=True)
     names = list(STAGE_A_EXTENSIONS[a.mode]) if a.extend else a.models
     for name in names:

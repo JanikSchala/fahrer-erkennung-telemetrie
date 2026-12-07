@@ -12,7 +12,7 @@ import numpy as np
 import pandas as pd
 
 from src.konstanten import DATENORDNER, ERGEBNISORDNER, ZUFALLSSTARTWERT
-from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
+from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
 from src.evaluate import evaluate_splits
 from src.models import make_models
 from src.stage_b import stage_b_splits
@@ -36,11 +36,11 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    base = prepare(load_features())
+    base = aufbereiten(merkmale_laden())
     base = base.merge(load_gaps(), on=["race_id", "driver", "lap_number"], how="left")
-    skip = pick_tuning_races(base[base["driver"].isin(eligible_drivers(base))])
-    df = base[base["driver"].isin(eligible_drivers(base))].reset_index(drop=True)
-    X, y = feature_matrix(df), df["driver"].to_numpy()
+    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
+    df = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
+    X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     gap = df["gap_ahead_s"].to_numpy()
     folds = list(stage_b_splits(df, "loro", skip))
     print(f"{len(df)} Runden, {len(folds)} Testrennen, n_jobs={n_jobs}", flush=True)

@@ -2,12 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.dataset import feature_matrix
+from src.aufbereitung import merkmalsmatrix
 from src.evaluate import (chance_level, evaluate_splits, majority_baseline, team_accuracy,
                           top_k_accuracy)
 from src.models import make_models
 from src.splits import leave_one_race_out
-from tests.synthetic import make_synthetic
+from tests.kuenstliche_daten import kuenstliche_runden
 
 
 def test_top_k_team_accuracy_and_chance():
@@ -23,11 +23,11 @@ def test_majority_baseline_uses_training_majority():
 
 
 def test_evaluate_splits_skips_unseen_class():
-    df = make_synthetic(driver_signal=2.0)
+    df = kuenstliche_runden(fahrersignal=2.0)
     extra = df[df["driver"] == "DDD"].copy(); extra["driver"] = "EEE"
     extra = extra[extra["race_id"] == extra["race_id"].iloc[0]]          # EEE fährt nur ein Rennen
     both = pd.concat([df, extra], ignore_index=True)
-    res = evaluate_splits(make_models()["lda"], feature_matrix(both), both["driver"].to_numpy(),
+    res = evaluate_splits(make_models()["lda"], merkmalsmatrix(both), both["driver"].to_numpy(),
                           leave_one_race_out(both))
     assert res.n_skipped == len(extra) and res.accuracy > 0.8
     assert len(res.y_true) == len(both) - len(extra)
@@ -38,16 +38,16 @@ def test_evaluate_splits_skips_unseen_class():
 
 def test_signal_vs_no_signal():
     for signal, ok in ((2.0, lambda a: a > 0.9), (0.0, lambda a: a < 0.4)):
-        df = make_synthetic(driver_signal=signal)
-        res = evaluate_splits(make_models()["logreg_l2"], feature_matrix(df),
+        df = kuenstliche_runden(fahrersignal=signal)
+        res = evaluate_splits(make_models()["logreg_l2"], merkmalsmatrix(df),
                               df["driver"].to_numpy(), leave_one_race_out(df))
         assert ok(res.accuracy), (signal, res.accuracy)
         assert res.top3 >= res.accuracy
 
 
 def test_parallel_folds_give_same_result():
-    df = make_synthetic(driver_signal=2.0)
-    X, y = feature_matrix(df), df["driver"].to_numpy()
+    df = kuenstliche_runden(fahrersignal=2.0)
+    X, y = merkmalsmatrix(df), df["driver"].to_numpy()
     seq = evaluate_splits(make_models()["lda"], X, y, leave_one_race_out(df))
     par = evaluate_splits(make_models()["lda"], X, y, leave_one_race_out(df), n_jobs=2)
     assert np.array_equal(seq.test_index, par.test_index)

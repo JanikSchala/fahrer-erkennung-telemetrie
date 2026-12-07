@@ -16,7 +16,7 @@ import pandas as pd
 from sklearn.model_selection import train_test_split
 
 from src.konstanten import ERGEBNISORDNER
-from src.dataset import coarsen, eligible_drivers, feature_matrix, load_features, prepare, subtract_team_mean
+from src.aufbereitung import raster_vergroebern, geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teammittel_abziehen
 from src.evaluate import evaluate_splits
 from src.models import make_models, with_balanced_classes
 from src.stage_b import results_table, run_stage_b
@@ -55,9 +55,9 @@ def main() -> None:
     n_jobs = max(1, min(a.n_jobs, MAX_JOBS))
     warnings.filterwarnings("ignore")
 
-    raw = load_features()
-    base = prepare(raw)
-    skip = pick_tuning_races(base[base["driver"].isin(eligible_drivers(base))])
+    raw = merkmale_laden()
+    base = aufbereiten(raw)
+    skip = pick_tuning_races(base[base["driver"].isin(geeignete_fahrer(base))])
     print(f"{len(base)} Runden, {len(skip)} Tuning-Rennen nie im Test, n_jobs={n_jobs}", flush=True)
     models = make_models()
     nuisance = {n: m for n, m in tuned_models("tuning_nuisance_").items() if n in NUISANCE_GRIDS}
@@ -79,9 +79,9 @@ def main() -> None:
         elif section == "shuffle":
             path = ERGEBNISORDNER / "stage_b_shuffle_logreg_l2.csv"
             if not path.exists():
-                d = base[base["driver"].isin(eligible_drivers(base))].reset_index(drop=True)
+                d = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
                 tr, te = train_test_split(np.arange(len(d)), test_size=0.2, shuffle=True, random_state=42)
-                r = evaluate_splits(models["logreg_l2"], feature_matrix(d), d["driver"].to_numpy(), [(tr, te)])
+                r = evaluate_splits(models["logreg_l2"], merkmalsmatrix(d), d["driver"].to_numpy(), [(tr, te)])
                 pd.DataFrame([{"model": "logreg_l2", "split": "shuffle", "accuracy": r.accuracy, "top3": r.top3,
                                "tag": "shuffle"}]).to_csv(path, index=False)
                 print(f"  shuffle/logreg_l2: {r.accuracy:.3f}", flush=True)
@@ -90,13 +90,13 @@ def main() -> None:
                 store(f"channels_{label}", base, l2, "group10", skip, n_jobs, channels=chans)
         elif section == "grid":
             for g in (100, 200):
-                store(f"grid_{g}", coarsen(base, g), l2, "group10", skip, n_jobs)
+                store(f"grid_{g}", raster_vergroebern(base, g), l2, "group10", skip, n_jobs)
         elif section == "align":
-            store("align", prepare(raw, align=True), l2, "group10", skip, n_jobs)
+            store("align", aufbereiten(raw, ausrichten=True), l2, "group10", skip, n_jobs)
         elif section == "fuel":
             lda = {"lda": models["lda"]}
             store("fuel_trend_lda", base, lda, "group10", skip, n_jobs)
-            no_trend = prepare(raw, fuel_trend=False)
+            no_trend = aufbereiten(raw, kraftstoff_trend=False)
             store("fuel_none", no_trend, {**l2, **lda}, "group10", skip, n_jobs)
         elif section == "teamrel":
             names = ("lda", "logreg_l2", "forest")
@@ -104,7 +104,7 @@ def main() -> None:
             if missing:
                 raise SystemExit(f"Tuning fehlt: {missing} (run_tuning --team-relative)")
             teamrel = {n: m for n, m in tuned_models("tuning_teamrel_").items() if n in names}
-            rel = subtract_team_mean(base).reset_index(drop=True)
+            rel = teammittel_abziehen(base).reset_index(drop=True)
             store("loro_teamrel", rel, teamrel, "loro", skip, n_jobs, preds=True)
             store("season_teamrel", rel, teamrel, "season", skip, n_jobs, preds=True)
         else:
