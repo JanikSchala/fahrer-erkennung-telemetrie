@@ -13,7 +13,8 @@ from sklearn.tree import DecisionTreeClassifier
 from src.konstanten import ZUFALLSSTARTWERT
 
 
-def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1) -> dict[str, BaseEstimator]:
+def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1,
+                     mit_cnn: bool = False) -> dict[str, BaseEstimator]:
     """Frische, noch nicht trainierte Modelle mit den Einstellungen aus dem Tuning.
 
     Die Werte stammen aus results/tuning_*.csv (12 Tuning-Rennen); ein Test in den Tuning-Tests
@@ -23,8 +24,9 @@ def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1
     L2-Regression eine PCA. Die L1-Regression wählt selbst Merkmale aus und bekommt alle. Bäume brauchen
     weder Skalierung noch PCA. prozesse gilt nur für den Random Forest; auf dem Server klein halten.
     Die Schlüssel des Wörterbuchs (logreg_l2 …) stehen auch in den Namen der Ergebnisdateien.
+    mit_cnn=True legt zusätzlich das 1D-CNN an (src/cnn.py; trainieren braucht torch).
     """
-    return {
+    modelle = {
         "logreg_l2": make_pipeline(StandardScaler(), PCA(0.99, random_state=zufallsstartwert),
                                    LogisticRegression(C=0.001, max_iter=2000, random_state=zufallsstartwert)),
         "logreg_l1": make_pipeline(StandardScaler(),
@@ -38,6 +40,10 @@ def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1
         "forest": RandomForestClassifier(n_estimators=300, max_features=0.05, min_samples_leaf=3,
                                          n_jobs=prozesse, random_state=zufallsstartwert),
     }
+    if mit_cnn:
+        from src.cnn import CnnKlassifikator
+        modelle["cnn"] = CnnKlassifikator(startwert=zufallsstartwert)
+    return modelle
 
 
 class LdaMitGleichenVorwahrscheinlichkeiten(LinearDiscriminantAnalysis):
