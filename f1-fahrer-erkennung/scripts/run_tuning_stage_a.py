@@ -6,7 +6,7 @@ Schreibt results/tuning_stage_a_<mode>_<modell>.csv (vorhandene bleiben, --recom
 import argparse
 import warnings
 
-from src.config import RESULT_DIR
+from src.konstanten import ERGEBNISORDNER
 from src.dataset import eligible_drivers, load_features, prepare
 from src.results import cached
 from src.tuning import STAGE_A_EXTENSIONS, STAGE_A_GRIDS, pick_tuning_races, tune_stage_a
@@ -34,7 +34,7 @@ def main() -> None:
         assert name in STAGE_A_GRIDS, name
         grid = STAGE_A_EXTENSIONS[a.mode][name] if a.extend else None
         suffix = "_ext" if a.extend else ""
-        table = cached(RESULT_DIR / f"tuning_stage_a_{a.mode}_{name}{suffix}.csv",
+        table = cached(ERGEBNISORDNER / f"tuning_stage_a_{a.mode}_{name}{suffix}.csv",
                        lambda: tune_stage_a(name, df, races, a.mode, grid=grid, n_jobs=n_jobs),
                        recompute=a.recompute)
         print(f"\n== {name} ==\n{table.head(5).round(3).to_string()}", flush=True)

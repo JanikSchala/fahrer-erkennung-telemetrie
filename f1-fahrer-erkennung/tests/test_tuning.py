@@ -69,11 +69,11 @@ def test_best_settings_combines_grids_and_skips_k1(tmp_path):
 
 def test_models_use_best_tuning_settings():
     import pytest
-    from src.config import RESULT_DIR
+    from src.konstanten import ERGEBNISORDNER
     from src.tuning import best_settings
     models = make_models()
     for name in GRIDS:
-        if not (RESULT_DIR / f"tuning_{name}.csv").exists():
+        if not (ERGEBNISORDNER / f"tuning_{name}.csv").exists():
             pytest.skip("keine Tuning-Ergebnisse")
         params = models[name].get_params()
         for key, value in best_settings(name).items():

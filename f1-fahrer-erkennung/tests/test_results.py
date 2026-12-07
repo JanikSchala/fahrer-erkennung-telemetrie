@@ -30,7 +30,7 @@ def test_require_names_missing_file_and_script(tmp_path):
 
 def test_require_prepared_points_to_notebook_02(tmp_path, monkeypatch):
     import src.results as results
-    monkeypatch.setattr(results, "PREPARED_PATH", tmp_path / "prepared.parquet")
+    monkeypatch.setattr(results, "AUFBEREITETE_DATEN", tmp_path / "prepared.parquet")
     with pytest.raises(FileNotFoundError, match="Notebook 02"):
         results.require("prepared.parquet", result_dir=tmp_path)
 

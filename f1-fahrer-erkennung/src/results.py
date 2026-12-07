@@ -2,7 +2,7 @@
 from pathlib import Path
 from typing import Callable
 
-from src.config import PREPARED_PATH, RESULT_DIR
+from src.konstanten import AUFBEREITETE_DATEN, ERGEBNISORDNER
 
 import pandas as pd
 
@@ -26,9 +26,9 @@ SCRIPTS = {"prepared.parquet": "Notebook 02, schreibt data/prepared.parquet", "t
            "explore_traffic": "scripts.explore_traffic", "explore_ext_": "scripts.explore_extension"}
 
 
-def require(*names: str, result_dir: Path = RESULT_DIR) -> None:
+def require(*names: str, result_dir: Path = ERGEBNISORDNER) -> None:
     """Prüft, dass die Ergebnisdateien vorliegen; sonst ein Fehler, der sagt, womit sie entstehen."""
-    path = lambda n: PREPARED_PATH if n == "prepared.parquet" else Path(result_dir) / n
+    path = lambda n: AUFBEREITETE_DATEN if n == "prepared.parquet" else Path(result_dir) / n
     missing = [n for n in names if not path(n).exists()]
     if missing:
         where = lambda n: next((v for k, v in SCRIPTS.items() if n.startswith(k)), "README, Abschnitt Neu rechnen")

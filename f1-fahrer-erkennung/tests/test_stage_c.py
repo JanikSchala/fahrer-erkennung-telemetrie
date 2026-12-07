@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from src.config import feature_columns, normalize_team
+from src.konstanten import merkmalsspalten, einheitlicher_teamname
 from src.dataset import subtract_race_mean
 from src.stage_c import _switch_folds, find_switchers, moved_team, run_stage_c
 from tests.synthetic import make_synthetic
@@ -32,7 +32,7 @@ def test_find_switchers_needs_min_laps_on_both_sides():
 def test_find_switchers_ignores_rebrand():
     df = make_synthetic(n_races=6); m = df["driver"] == "AAA"
     df.loc[m, "team"] = np.where(df.loc[m, "year"] == 2022, "Alfa Romeo", "Kick Sauber")
-    df["team"] = df["team"].map(normalize_team)
+    df["team"] = df["team"].map(einheitlicher_teamname)
     assert find_switchers(df, min_laps=10).empty
 
 
@@ -52,7 +52,7 @@ def test_stage_c_team_signal_follows_car():
 def test_stage_c_shares_sum_to_one_and_old_mate_counted():
     # Runden des Wechslers im neuen Team sehen aus wie die des alten Teamkollegen
     df = subtract_race_mean(make_synthetic(driver_signal=3.0, switch={"AAA": ("T2", 3)}))
-    cols = feature_columns()
+    cols = merkmalsspalten()
     bbb = df.loc[df["driver"] == "BBB", cols].mean().to_numpy()
     new_aaa = (df["driver"] == "AAA") & (df["team"] == "T2")
     df.loc[new_aaa, cols] = bbb + np.random.default_rng(1).normal(scale=0.3, size=(new_aaa.sum(), len(cols)))

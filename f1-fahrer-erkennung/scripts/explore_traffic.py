@@ -11,7 +11,7 @@ import warnings
 import numpy as np
 import pandas as pd
 
-from src.config import DATA_DIR, RESULT_DIR, SEED
+from src.konstanten import DATENORDNER, ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
 from src.evaluate import evaluate_splits
 from src.models import make_models
@@ -25,7 +25,7 @@ LABELS = ["unter 1 s", "1 bis 2 s", "ab 2 s"]
 
 
 def load_gaps() -> pd.DataFrame:
-    files = sorted((DATA_DIR / "traffic").glob("202[2-5]_*.parquet"))
+    files = sorted((DATENORDNER / "traffic").glob("202[2-5]_*.parquet"))
     return pd.concat((pd.read_parquet(f) for f in files), ignore_index=True)
 
 
@@ -48,7 +48,7 @@ def main() -> None:
     models = make_models()
     rows = []
     variants = {}
-    rng = np.random.default_rng(SEED)
+    rng = np.random.default_rng(ZUFALLSSTARTWERT)
     for variant, thr in THRESHOLDS.items():
         keep = np.ones(len(df), bool) if thr is None else ~(gap < thr)     # NaN-Abstand bleibt drin
         variants[variant] = keep
@@ -64,7 +64,7 @@ def main() -> None:
             row.update(ok.groupby(b, observed=False).mean().to_dict())
             rows.append(row)
             print(row, flush=True)
-    pd.DataFrame(rows).to_csv(RESULT_DIR / "explore_traffic.csv", index=False)
+    pd.DataFrame(rows).to_csv(ERGEBNISORDNER / "explore_traffic.csv", index=False)
 
 
 if __name__ == "__main__":

@@ -4,12 +4,12 @@ import pandas as pd
 import pytest
 from fastf1.exceptions import RateLimitExceededError
 
-from src.config import META_COLUMNS, feature_columns
+from src.konstanten import BESCHREIBENDE_SPALTEN, merkmalsspalten
 from src.extract import extract_race, run_extraction
 
 
 def _fake_df(y, r):
-    cols = list(META_COLUMNS) + feature_columns()
+    cols = list(BESCHREIBENDE_SPALTEN) + merkmalsspalten()
     return pd.DataFrame(np.zeros((3, len(cols))), columns=cols)
 
 
@@ -84,8 +84,8 @@ def test_extract_race_real_bahrain_2024(tmp_path):
     fastf1.Cache.enable_cache(str(tmp_path))
     df = extract_race(2024, 1)
     assert 300 <= len(df) <= 440
-    assert list(df.columns) == list(META_COLUMNS) + feature_columns()
-    assert not df[feature_columns()].isna().any().any() and "VER" in set(df["driver"])
+    assert list(df.columns) == list(BESCHREIBENDE_SPALTEN) + merkmalsspalten()
+    assert not df[merkmalsspalten()].isna().any().any() and "VER" in set(df["driver"])
 
 
 def _td(s):

@@ -15,7 +15,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import train_test_split
 
-from src.config import RESULT_DIR
+from src.konstanten import ERGEBNISORDNER
 from src.dataset import coarsen, eligible_drivers, feature_matrix, load_features, prepare, subtract_team_mean
 from src.evaluate import evaluate_splits
 from src.models import make_models, with_balanced_classes
@@ -32,7 +32,7 @@ CHANNEL_SETS = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
 def store(tag, df, models, split, skip, n_jobs, preds=False, **kw):
     """Je Modell rechnen und speichern, außer es liegt schon vor."""
     for name, model in models.items():
-        path = RESULT_DIR / f"stage_b_{tag}_{name}.csv"
+        path = ERGEBNISORDNER / f"stage_b_{tag}_{name}.csv"
         if path.exists():
             print(f"  {tag}/{name}: vorhanden", flush=True)
             continue
@@ -40,7 +40,7 @@ def store(tag, df, models, split, skip, n_jobs, preds=False, **kw):
         res = run_stage_b(df, {name: model}, split, skip_races=skip, n_jobs=n_jobs, **kw)
         table = results_table(res).assign(tag=tag, seconds=time.perf_counter() - t0)
         if preds:
-            res[name].predictions.to_csv(RESULT_DIR / f"stage_b_pred_{tag}_{name}.csv", index=False)
+            res[name].predictions.to_csv(ERGEBNISORDNER / f"stage_b_pred_{tag}_{name}.csv", index=False)
         table.to_csv(path, index=False)
         r = table.iloc[0]
         print(f"  {tag}/{name}: Fahrer {r.accuracy:.3f}, Team {r.team_accuracy:.3f}, Top-3 {r.top3:.3f}, "
@@ -77,7 +77,7 @@ def main() -> None:
             store("season", base, models, "season", skip, n_jobs, preds=True)
             store("season_nuisance", base, nuisance, "season", skip, n_jobs, preds=True, use="nuisance")
         elif section == "shuffle":
-            path = RESULT_DIR / "stage_b_shuffle_logreg_l2.csv"
+            path = ERGEBNISORDNER / "stage_b_shuffle_logreg_l2.csv"
             if not path.exists():
                 d = base[base["driver"].isin(eligible_drivers(base))].reset_index(drop=True)
                 tr, te = train_test_split(np.arange(len(d)), test_size=0.2, shuffle=True, random_state=42)
@@ -100,7 +100,7 @@ def main() -> None:
             store("fuel_none", no_trend, {**l2, **lda}, "group10", skip, n_jobs)
         elif section == "teamrel":
             names = ("lda", "logreg_l2", "forest")
-            missing = [n for n in names if not (RESULT_DIR / f"tuning_teamrel_{n}.csv").exists()]
+            missing = [n for n in names if not (ERGEBNISORDNER / f"tuning_teamrel_{n}.csv").exists()]
             if missing:
                 raise SystemExit(f"Tuning fehlt: {missing} (run_tuning --team-relative)")
             teamrel = {n: m for n, m in tuned_models("tuning_teamrel_").items() if n in names}

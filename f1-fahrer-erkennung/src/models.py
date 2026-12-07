@@ -10,10 +10,10 @@ from sklearn.pipeline import Pipeline, make_pipeline
 from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
-from src.config import SEED
+from src.konstanten import ZUFALLSSTARTWERT
 
 
-def make_models(seed: int = SEED, n_jobs: int = 1) -> dict[str, BaseEstimator]:
+def make_models(seed: int = ZUFALLSSTARTWERT, n_jobs: int = 1) -> dict[str, BaseEstimator]:
     """Frische, unangepasste Modelle mit den Einstellungen aus dem Tuning (results/tuning_*.csv,
     12 Tuning-Rennen; Test test_models_use_best_tuning_settings hält beides gleich).
 

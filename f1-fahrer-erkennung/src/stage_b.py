@@ -12,7 +12,7 @@ import pandas as pd
 from sklearn.base import BaseEstimator
 from sklearn.model_selection import GroupKFold
 
-from src.config import MIN_LAPS_PER_DRIVER
+from src.konstanten import MINDESTRUNDEN_JE_FAHRER
 from src.dataset import eligible_drivers, feature_matrix, nuisance_matrix
 from src.evaluate import chance_level, evaluate_splits
 from src.splits import assert_no_leak
@@ -71,7 +71,7 @@ def _within_team(p: pd.DataFrame) -> float:
 
 
 def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split, use: Use = "telemetry",
-                min_laps: int = MIN_LAPS_PER_DRIVER, channels: tuple[str, ...] | None = None,
+                min_laps: int = MINDESTRUNDEN_JE_FAHRER, channels: tuple[str, ...] | None = None,
                 skip_races: Iterable[str] = (), n_jobs: int = 1) -> dict[str, StageBResult]:
     """Alle Modelle auf den eligible_drivers bewerten. use="nuisance" nutzt nur die Kontrollmerkmale."""
     df = df[df["driver"].isin(eligible_drivers(df, min_laps))].reset_index(drop=True)

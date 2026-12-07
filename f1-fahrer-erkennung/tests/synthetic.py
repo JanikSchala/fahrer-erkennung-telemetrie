@@ -2,7 +2,7 @@
 import numpy as np
 import pandas as pd
 
-from src.config import META_COLUMNS, feature_columns
+from src.konstanten import BESCHREIBENDE_SPALTEN, merkmalsspalten
 
 DEFAULT_TEAMS = {"T1": ("AAA", "BBB"), "T2": ("CCC", "DDD")}
 
@@ -12,7 +12,7 @@ def make_synthetic(n_races=6, races_per_year=3, drivers_by_team=None, laps_per_d
     rng = np.random.default_rng(seed)
     teams = drivers_by_team or DEFAULT_TEAMS
     switch = switch or {}
-    n_feat = len(feature_columns())
+    n_feat = len(merkmalsspalten())
     drivers = [d for ds in teams.values() for d in ds]
     driver_vec = {d: rng.normal(size=n_feat) for d in drivers}
     team_vec = {t: rng.normal(size=n_feat) for t in teams}
@@ -40,7 +40,7 @@ def make_synthetic(n_races=6, races_per_year=3, drivers_by_team=None, laps_per_d
                                  trap_i1=230 + rng.normal(), trap_i2=250 + rng.normal(),
                                  trap_fl=280 + rng.normal(), trap_st=300 + rng.normal(),
                                  drs_open=rng.uniform(0, 0.2)))
-    df = pd.DataFrame(meta, columns=list(META_COLUMNS))
-    df = pd.concat([df, pd.DataFrame(np.array(feats), columns=feature_columns())], axis=1)
+    df = pd.DataFrame(meta, columns=list(BESCHREIBENDE_SPALTEN))
+    df = pd.concat([df, pd.DataFrame(np.array(feats), columns=merkmalsspalten())], axis=1)
     df["team_raw"] = df["team"]
     return df

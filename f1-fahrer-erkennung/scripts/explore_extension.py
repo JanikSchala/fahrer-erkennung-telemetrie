@@ -14,7 +14,7 @@ import numpy as np
 import pandas as pd
 from sklearn.model_selection import GroupKFold
 
-from src.config import DATA_DIR, RESULT_DIR
+from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.dataset import eligible_drivers, feature_matrix, load_features, prepare
 from src.evaluate import evaluate_splits
 from src.models import make_models
@@ -23,8 +23,8 @@ from src.stage_c import find_switchers, moved_team, run_stage_c
 from src.tuning import pick_tuning_races
 
 MAX_JOBS = 9                   # mit 2 BLAS-Threads je Prozess etwa 18 Kerne, höchstens 15 % des Servers (Vorgabe Janik)
-ERA_DIR = DATA_DIR / "features_2018_2021"
-QUALI_DIR = DATA_DIR / "features_quali"
+ERA_DIR = DATENORDNER / "features_2018_2021"
+QUALI_DIR = DATENORDNER / "features_quali"
 LINEAR = ("logreg_l2", "lda")
 
 
@@ -111,7 +111,7 @@ def main() -> None:
     warnings.filterwarnings("ignore")
     for part in a.parts:
         print(f"\n== {part} ==", flush=True)
-        PARTS[part](n_jobs).to_csv(RESULT_DIR / f"explore_ext_{part}.csv", index=False)
+        PARTS[part](n_jobs).to_csv(ERGEBNISORDNER / f"explore_ext_{part}.csv", index=False)
 
 
 if __name__ == "__main__":

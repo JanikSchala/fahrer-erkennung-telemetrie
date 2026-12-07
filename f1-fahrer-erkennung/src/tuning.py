@@ -14,7 +14,7 @@ from sklearn.model_selection import ParameterGrid
 
 from pathlib import Path
 
-from src.config import RESULT_DIR, SEED
+from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.evaluate import evaluate_splits
 from src.models import make_models
 from src.splits import assert_no_leak
@@ -89,7 +89,7 @@ NUISANCE_GRIDS: dict[str, dict] = {
 }
 
 
-def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = SEED) -> list[str]:
+def pick_tuning_races(df: pd.DataFrame, per_year: int = 3, seed: int = ZUFALLSSTARTWERT) -> list[str]:
     """Je Jahr höchstens per_year zufällig gewählte Rennen (fester Seed, ohne Fahrer oder Labels)."""
     rng = np.random.default_rng(seed)
     picked: list[str] = []
@@ -146,7 +146,7 @@ def _coerce(value):
     return value.item() if isinstance(value, np.generic) else value
 
 
-def best_settings(name: str, result_dir: Path = RESULT_DIR, prefix: str = "tuning_",
+def best_settings(name: str, result_dir: Path = ERGEBNISORDNER, prefix: str = "tuning_",
                   score: str = "accuracy") -> dict:
     """Beste Einstellung aus tuning_<name>.csv und dem Nachtrag tuning_<name>_ext.csv.
 
@@ -163,7 +163,7 @@ def best_settings(name: str, result_dir: Path = RESULT_DIR, prefix: str = "tunin
     return {k: _coerce(v) for k, v in best.items() if k not in meta and not pd.isna(v)}
 
 
-def tuned_models(prefix: str, result_dir: Path = RESULT_DIR, score: str = "accuracy", n_jobs: int = 1) -> dict:
+def tuned_models(prefix: str, result_dir: Path = ERGEBNISORDNER, score: str = "accuracy", n_jobs: int = 1) -> dict:
     """make_models() mit den besten Einstellungen aus {prefix}<modell>.csv; ohne Datei bleibt der Standard."""
     models = make_models(n_jobs=n_jobs)
     for name, model in models.items():

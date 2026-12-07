@@ -6,7 +6,7 @@ Nutzt höchstens MAX_JOBS Kerne je Lauf (der Server wird geteilt).
 import argparse
 import warnings
 
-from src.config import RESULT_DIR
+from src.konstanten import ERGEBNISORDNER
 from src.dataset import (eligible_drivers, feature_matrix, load_features, nuisance_matrix, prepare,
                          team_relative)
 from src.results import cached
@@ -45,7 +45,7 @@ def main() -> None:
         grid = grids[name] if (a.nuisance or a.extend) else None
         prefix = "tuning_nuisance_" if a.nuisance else "tuning_teamrel_" if a.team_relative else "tuning_"
         suffix = "_ext" if a.extend else ""
-        table = cached(RESULT_DIR / f"{prefix}{name}{suffix}.csv",
+        table = cached(ERGEBNISORDNER / f"{prefix}{name}{suffix}.csv",
                        lambda: tune(name, X, y, df, races, grid=grid, n_jobs=n_jobs), recompute=a.recompute)
         print(f"\n== {name} ==\n{table.head(5).to_string()}", flush=True)
 

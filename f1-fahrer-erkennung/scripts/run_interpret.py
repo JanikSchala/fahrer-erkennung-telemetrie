@@ -17,7 +17,7 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 
-from src.config import RESULT_DIR
+from src.konstanten import ERGEBNISORDNER
 from src.dataset import eligible_drivers, feature_matrix, load_features, prepare, team_relative
 from src.interpret import importance_by_section, learning_curve_by_seasons, lda_projection
 from src.models import make_models
@@ -63,20 +63,20 @@ def main() -> None:
 
     for section in a.sections:
         t0 = time.perf_counter()
-        if section == "importance" and not (RESULT_DIR / "importance_forest.csv").exists():
-            importance(df, team_relative(base, eligible_drivers(base)), n_jobs).to_csv(RESULT_DIR / "importance_forest.csv", index=False)
-        elif section == "lasso" and not (RESULT_DIR / "lasso_coef.csv").exists():
+        if section == "importance" and not (ERGEBNISORDNER / "importance_forest.csv").exists():
+            importance(df, team_relative(base, eligible_drivers(base)), n_jobs).to_csv(ERGEBNISORDNER / "importance_forest.csv", index=False)
+        elif section == "lasso" and not (ERGEBNISORDNER / "lasso_coef.csv").exists():
             summary, by_driver = lasso(df)
-            by_driver.to_csv(RESULT_DIR / "lasso_coef_by_driver.csv", index=False)
-            summary.to_csv(RESULT_DIR / "lasso_coef.csv", index=False)
-        elif section == "curve" and not (RESULT_DIR / "learning_curve.csv").exists():
+            by_driver.to_csv(ERGEBNISORDNER / "lasso_coef_by_driver.csv", index=False)
+            summary.to_csv(ERGEBNISORDNER / "lasso_coef.csv", index=False)
+        elif section == "curve" and not (ERGEBNISORDNER / "learning_curve.csv").exists():
             pd.concat([learning_curve_by_seasons(base, m, skip_races=skip) for m in ("lda", "logreg_l2")],
-                      ignore_index=True).to_csv(RESULT_DIR / "learning_curve.csv", index=False)
-        elif section == "projection" and not (RESULT_DIR / "lda_projection.csv").exists():
+                      ignore_index=True).to_csv(ERGEBNISORDNER / "learning_curve.csv", index=False)
+        elif section == "projection" and not (ERGEBNISORDNER / "lda_projection.csv").exists():
             Z, ev = lda_projection(feature_matrix(df), df["driver"].to_numpy())
             df[["race_id", "year", "driver", "team"]].assign(
                 z1=Z[:, 0], z2=Z[:, 1], explained_1=ev[0], explained_2=ev[1]).to_csv(
-                RESULT_DIR / "lda_projection.csv", index=False)
+                ERGEBNISORDNER / "lda_projection.csv", index=False)
         else:
             print(f"  {section}: vorhanden oder unbekannt", flush=True)
             continue

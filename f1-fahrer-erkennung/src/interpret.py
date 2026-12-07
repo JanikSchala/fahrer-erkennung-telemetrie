@@ -10,14 +10,14 @@ from sklearn.discriminant_analysis import LinearDiscriminantAnalysis
 from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import StandardScaler
 
-from src.config import CHANNELS, MIN_LAPS_PER_DRIVER, SCALARS, SEED
+from src.konstanten import KANAELE, MINDESTRUNDEN_JE_FAHRER, KENNZAHLEN, ZUFALLSSTARTWERT
 from src.dataset import eligible_drivers, feature_matrix
 from src.evaluate import top_k_accuracy
 from src.models import make_models
 
 
 def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int = 2025,
-                              min_laps: int = MIN_LAPS_PER_DRIVER, skip_races: Iterable[str] = ()) -> pd.DataFrame:
+                              min_laps: int = MINDESTRUNDEN_JE_FAHRER, skip_races: Iterable[str] = ()) -> pd.DataFrame:
     """Training auf den jüngsten 1, 2, 3 Saisons vor test_year, Test auf test_year.
 
     Dieselbe Klassenmenge in allen Zeilen: geeignete Fahrer, die im Testjahr und in der jüngsten
@@ -47,19 +47,19 @@ def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int 
 
 
 def importance_by_section(importances: np.ndarray) -> pd.DataFrame:
-    """Wichtigkeiten in der Reihenfolge von feature_columns() als Tabelle: Kanal und Position auf der
+    """Wichtigkeiten in der Reihenfolge von merkmalsspalten() als Tabelle: Kanal und Position auf der
     Runde (0 bis 1, relative Distanz); die Kennzahlen der ganzen Runde mit position = NaN."""
     imp = np.asarray(importances, dtype=float)
-    grid = (len(imp) - len(SCALARS)) // len(CHANNELS)
-    channel = [ch for ch in CHANNELS for _ in range(grid)] + list(SCALARS)
-    position = list(np.tile(np.linspace(0, 1, grid), len(CHANNELS))) + [np.nan] * len(SCALARS)
+    grid = (len(imp) - len(KENNZAHLEN)) // len(KANAELE)
+    channel = [ch for ch in KANAELE for _ in range(grid)] + list(KENNZAHLEN)
+    position = list(np.tile(np.linspace(0, 1, grid), len(KANAELE))) + [np.nan] * len(KENNZAHLEN)
     return pd.DataFrame({"channel": channel, "position": position, "importance": imp})
 
 
 def lda_projection(X: np.ndarray, y: np.ndarray, n_components: int = 2) -> tuple[np.ndarray, np.ndarray]:
     """Runden auf die ersten LDA-Achsen projizieren (Skalierung und PCA wie im getunten LDA-Modell).
     Gibt die Koordinaten und den Anteil der Trennung zwischen den Klassen je Achse zurück."""
-    pipe = make_pipeline(StandardScaler(), PCA(0.97, random_state=SEED),
+    pipe = make_pipeline(StandardScaler(), PCA(0.97, random_state=ZUFALLSSTARTWERT),
                          LinearDiscriminantAnalysis(n_components=n_components))
     Z = pipe.fit_transform(X, y)
     return Z, pipe[-1].explained_variance_ratio_[:n_components]

@@ -4,7 +4,7 @@ from pathlib import Path
 import plotly.graph_objects as go
 import plotly.io as pio
 
-from .config import FIGURE_DIR
+from src.konstanten import ABBILDUNGSORDNER
 
 # Feste Reihenfolge der Farben (farbfehlsichtig geprüft); Farbe folgt dem Fahrer, nicht dem Rang.
 COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
@@ -29,7 +29,7 @@ def setup() -> None:
     pio.renderers["png"].scale = 1
 
 
-def save(fig: go.Figure, name: str, directory: Path = FIGURE_DIR) -> Path:
+def save(fig: go.Figure, name: str, directory: Path = ABBILDUNGSORDNER) -> Path:
     """Abbildung als PNG nach results/figures schreiben (für Bericht/Folien)."""
     directory.mkdir(parents=True, exist_ok=True)
     path = Path(directory) / f"{name}.png"

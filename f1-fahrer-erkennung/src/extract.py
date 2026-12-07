@@ -8,8 +8,8 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from src.config import (CACHE_DIR, DATA_DIR, FEATURE_DIR, GRID, MAX_LAPS_PER_DRIVER,
-                        META_COLUMNS, QUICKLAP_THRESHOLD, SEASONS, feature_columns)
+from src.konstanten import (FASTF1_ZWISCHENSPEICHER, DATENORDNER, MERKMALSORDNER, RASTERPUNKTE, HOECHSTENS_RUNDEN_JE_FAHRER_UND_RENNEN,
+                        BESCHREIBENDE_SPALTEN, SCHNELLE_RUNDE_FAKTOR, SAISONS, merkmalsspalten)
 
 MIN_POINTS = 200          # weniger Messpunkte pro Runde: unbrauchbar
 MIN_CLEAN_LAPS = 100      # weniger saubere Runden im Rennen: leer
@@ -19,7 +19,7 @@ RATE_LIMIT_RETRIES = 8
 
 
 def lap_features(car: pd.DataFrame) -> np.ndarray | None:
-    """1605 Merkmale einer Runde (Speed, Gas, Bremse, Gang auf GRID Punkten + 5 Skalare) oder None."""
+    """1605 Merkmale einer Runde (Speed, Gas, Bremse, Gang auf RASTERPUNKTE Punkten + 5 Skalare) oder None."""
     if len(car) < MIN_POINTS:
         return None
     raw = car[["Distance", "Speed", "Throttle", "Brake", "nGear"]].to_numpy(dtype=float)
@@ -29,7 +29,7 @@ def lap_features(car: pd.DataFrame) -> np.ndarray | None:
     if not d[-1] > 0:
         return None
     d = d / d[-1]
-    g = np.linspace(0, 1, GRID)
+    g = np.linspace(0, 1, RASTERPUNKTE)
     sp = np.interp(g, d, car["Speed"].to_numpy(dtype=float))
     thr = np.interp(g, d, car["Throttle"].to_numpy(dtype=float))
     brk = np.interp(g, d, car["Brake"].astype(float).to_numpy())
@@ -53,14 +53,14 @@ def drs_open_share(car: pd.DataFrame) -> float:
     if not d[-1] > 0:
         return np.nan
     d = d / d[-1]
-    g = np.linspace(0, 1, GRID)
+    g = np.linspace(0, 1, RASTERPUNKTE)
     drs = car["DRS"].to_numpy(dtype=float)
     on = drs[np.clip(np.searchsorted(d, g, side="right") - 1, 0, len(drs) - 1)] >= DRS_OPEN
     return float(on.mean())
 
 
 def lap_timing(lap: pd.Series) -> list[float]:
-    """Sektorzeiten [s] und Speed-Traps [km/h] einer Runde, fehlende Werte als NaN (Reihenfolge TIMING_COLUMNS)."""
+    """Sektorzeiten [s] und Speed-Traps [km/h] einer Runde, fehlende Werte als NaN (Reihenfolge ZEITMESSUNG_SPALTEN)."""
     out = []
     for col in ("Sector1Time", "Sector2Time", "Sector3Time"):
         v = lap.get(col)
@@ -71,7 +71,7 @@ def lap_timing(lap: pd.Series) -> list[float]:
     return out
 
 
-def thin_laps(df: pd.DataFrame, max_laps: int = MAX_LAPS_PER_DRIVER) -> pd.DataFrame:
+def thin_laps(df: pd.DataFrame, max_laps: int = HOECHSTENS_RUNDEN_JE_FAHRER_UND_RENNEN) -> pd.DataFrame:
     """Höchstens max_laps gleichmäßig verteilte Runden eines Fahrers (Spalte lap_number)."""
     df = df.sort_values("lap_number")
     if len(df) <= max_laps:
@@ -81,7 +81,7 @@ def thin_laps(df: pd.DataFrame, max_laps: int = MAX_LAPS_PER_DRIVER) -> pd.DataF
 
 
 def _empty() -> pd.DataFrame:
-    return pd.DataFrame(columns=list(META_COLUMNS) + feature_columns())
+    return pd.DataFrame(columns=list(BESCHREIBENDE_SPALTEN) + merkmalsspalten())
 
 
 def gap_ahead(laps: pd.DataFrame) -> pd.Series:
@@ -125,7 +125,7 @@ def extract_race(year: int, round_number: int, session: str = "R",
     import fastf1
     s = fastf1.get_session(year, round_number, session)
     s.load(laps=True, telemetry=True, weather=False, messages=False)
-    laps = s.laps.pick_wo_box().pick_track_status("1").pick_quicklaps(QUICKLAP_THRESHOLD)
+    laps = s.laps.pick_wo_box().pick_track_status("1").pick_quicklaps(SCHNELLE_RUNDE_FAKTOR)
     if len(laps) < min_clean_laps:
         return _empty()
     teams = s.results.set_index("Abbreviation")["TeamName"].to_dict()
@@ -151,8 +151,8 @@ def extract_race(year: int, round_number: int, session: str = "R",
                          drs_open_share(car), *feats])
     if not rows:
         return _empty()
-    out = pd.DataFrame(rows, columns=list(META_COLUMNS) + feature_columns())
-    return out.astype({c: "float32" for c in feature_columns()})       # halbiert die Dateigröße
+    out = pd.DataFrame(rows, columns=list(BESCHREIBENDE_SPALTEN) + merkmalsspalten())
+    return out.astype({c: "float32" for c in merkmalsspalten()})       # halbiert die Dateigröße
 
 
 def rounds_for_year(year: int) -> list[tuple[int, str]]:
@@ -188,7 +188,7 @@ def _with_rate_limit_retry(fn, *args):
             raise
 
 
-def run_extraction(years=SEASONS, out_dir=FEATURE_DIR, cache_dir=CACHE_DIR, force=False,
+def run_extraction(years=SAISONS, out_dir=MERKMALSORDNER, cache_dir=FASTF1_ZWISCHENSPEICHER, force=False,
                    rounds_fn=rounds_for_year, extract_fn=extract_race) -> pd.DataFrame:
     """Alle Rennen der Jahre extrahieren. Protokolltabelle: year, round, event, status, rows, message."""
     import fastf1
@@ -229,12 +229,12 @@ def run_extraction(years=SEASONS, out_dir=FEATURE_DIR, cache_dir=CACHE_DIR, forc
 
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description="FastF1-Rundenmerkmale extrahieren")
-    ap.add_argument("--years", nargs="+", type=int, default=list(SEASONS))
+    ap.add_argument("--years", nargs="+", type=int, default=list(SAISONS))
     ap.add_argument("--force", action="store_true")
     ap.add_argument("--session", default="R", choices=["R", "Q"], help="R (Rennen) oder Q (Qualifying)")
     ap.add_argument("--gaps", action="store_true", help="nur Abstand zum Vordermann je Runde (ohne Telemetrie)")
-    ap.add_argument("--out-dir", type=Path, default=FEATURE_DIR)
-    ap.add_argument("--log", type=Path, default=DATA_DIR / "extraction_log.csv")
+    ap.add_argument("--out-dir", type=Path, default=MERKMALSORDNER)
+    ap.add_argument("--log", type=Path, default=DATENORDNER / "extraction_log.csv")
     args = ap.parse_args(argv)
     import fastf1
     fastf1.set_log_level("WARNING")

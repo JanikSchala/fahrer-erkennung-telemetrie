@@ -12,7 +12,7 @@ import argparse
 import time
 import warnings
 
-from src.config import RESULT_DIR
+from src.konstanten import ERGEBNISORDNER
 from src.dataset import eligible_drivers, load_features, prepare
 from src.stage_c import find_switchers, run_stage_c
 from src.tuning import pick_tuning_races
@@ -34,7 +34,7 @@ def main() -> None:
     skip = pick_tuning_races(df[df["driver"].isin(eligible_drivers(df))])
     print(f"{len(df)} Runden, {len(find_switchers(df))} Wechsel, Tuning-Rennen {skip}", flush=True)
     for name in a.models:
-        path = RESULT_DIR / (f"stage_c_{name}.csv" if a.race_folds else f"stage_c_samerace_{name}.csv")
+        path = ERGEBNISORDNER / (f"stage_c_{name}.csv" if a.race_folds else f"stage_c_samerace_{name}.csv")
         if path.exists():
             print(f"  {name}: vorhanden", flush=True)
             continue
