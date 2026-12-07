@@ -17,7 +17,7 @@ from sklearn.model_selection import train_test_split
 
 from src.konstanten import ERGEBNISORDNER
 from src.aufbereitung import raster_vergroebern, geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten, teammittel_abziehen
-from src.evaluate import evaluate_splits
+from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen, mit_gleich_gewichteten_fahrern
 from src.stage_b import results_table, run_stage_b
 from src.tuning import NUISANCE_GRIDS, pick_tuning_races, tuned_models
@@ -81,10 +81,10 @@ def main() -> None:
             if not path.exists():
                 d = base[base["driver"].isin(geeignete_fahrer(base))].reset_index(drop=True)
                 tr, te = train_test_split(np.arange(len(d)), test_size=0.2, shuffle=True, random_state=42)
-                r = evaluate_splits(models["logreg_l2"], merkmalsmatrix(d), d["driver"].to_numpy(), [(tr, te)])
-                pd.DataFrame([{"model": "logreg_l2", "split": "shuffle", "accuracy": r.accuracy, "top3": r.top3,
+                r = ueber_aufteilungen_bewerten(models["logreg_l2"], merkmalsmatrix(d), d["driver"].to_numpy(), [(tr, te)])
+                pd.DataFrame([{"model": "logreg_l2", "split": "shuffle", "accuracy": r.genauigkeit, "top3": r.top3,
                                "tag": "shuffle"}]).to_csv(path, index=False)
-                print(f"  shuffle/logreg_l2: {r.accuracy:.3f}", flush=True)
+                print(f"  shuffle/logreg_l2: {r.genauigkeit:.3f}", flush=True)
         elif section == "channels":
             for label, chans in CHANNEL_SETS.items():
                 store(f"channels_{label}", base, l2, "group10", skip, n_jobs, channels=chans)

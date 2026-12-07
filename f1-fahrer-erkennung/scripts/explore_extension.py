@@ -16,7 +16,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
-from src.evaluate import evaluate_splits
+from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.stage_b import results_table, run_stage_b
 from src.stage_c import find_switchers, moved_team, run_stage_c
@@ -58,12 +58,12 @@ def cross(n_jobs):
         test = np.flatnonzero((years == year + 1) & np.isin(y, drivers))
         moved = moved_team(df.iloc[test], df.iloc[train], year + 1)
         for name in LINEAR:
-            r = evaluate_splits(models[name], X, y, [(train, test)], n_jobs=1)
-            ok = r.y_true == r.y_pred
-            mv = moved[np.searchsorted(test, r.test_index)]
-            rows.append(dict(train=year, test=year + 1, model=name, n_drivers=len(drivers), accuracy=r.accuracy,
+            r = ueber_aufteilungen_bewerten(models[name], X, y, [(train, test)], prozesse=1)
+            ok = r.wahre_fahrer == r.vorhergesagte_fahrer
+            mv = moved[np.searchsorted(test, r.testzeilen)]
+            rows.append(dict(train=year, test=year + 1, model=name, n_drivers=len(drivers), accuracy=r.genauigkeit,
                              same_team=ok[~mv].mean(), moved_team=ok[mv].mean() if mv.any() else np.nan,
-                             n_moved_laps=int(mv.sum()), n_moved_drivers=int(len(set(r.y_true[mv]))),
+                             n_moved_laps=int(mv.sum()), n_moved_drivers=int(len(set(r.wahre_fahrer[mv]))),
                              chance=1 / len(drivers)))
             print(rows[-1], flush=True)
     return pd.DataFrame(rows)
@@ -91,9 +91,9 @@ def quali(n_jobs):
     rows = []
     for name in LINEAR:
         for label, folds in (("Rennen", folds_r), ("Qualifying", folds_q)):
-            r = evaluate_splits(models[name], X, y, folds, n_jobs=n_jobs)
-            team_acc = np.mean(team[r.test_index] == np.array([usual[p] for p in r.y_pred]))
-            rows.append(dict(model=name, test=label, n_laps=len(r.y_true), accuracy=r.accuracy, top3=r.top3,
+            r = ueber_aufteilungen_bewerten(models[name], X, y, folds, prozesse=n_jobs)
+            team_acc = np.mean(team[r.testzeilen] == np.array([usual[p] for p in r.vorhergesagte_fahrer]))
+            rows.append(dict(model=name, test=label, n_laps=len(r.wahre_fahrer), accuracy=r.genauigkeit, top3=r.top3,
                              team_accuracy_approx=team_acc))
             print(rows[-1], flush=True)
     return pd.DataFrame(rows)

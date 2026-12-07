@@ -13,7 +13,7 @@ import pandas as pd
 
 from src.konstanten import DATENORDNER, ERGEBNISORDNER, ZUFALLSSTARTWERT
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, merkmale_laden, aufbereiten
-from src.evaluate import evaluate_splits
+from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.stage_b import stage_b_splits
 from src.tuning import pick_tuning_races
@@ -57,10 +57,10 @@ def main() -> None:
     for variant, keep in variants.items():
         vfolds = [(tr[keep[tr]], te) for tr, te in folds]
         for name in ("logreg_l2", "lda"):
-            r = evaluate_splits(models[name], X, y, vfolds, n_jobs=n_jobs)
-            ok = pd.Series(r.y_true == r.y_pred)
-            b = pd.cut(pd.Series(gap[r.test_index]), BINS, right=False, labels=LABELS)
-            row = {"training": variant, "model": name, "train_share": float(keep.mean()), "alle Testrunden": r.accuracy}
+            r = ueber_aufteilungen_bewerten(models[name], X, y, vfolds, prozesse=n_jobs)
+            ok = pd.Series(r.wahre_fahrer == r.vorhergesagte_fahrer)
+            b = pd.cut(pd.Series(gap[r.testzeilen]), BINS, right=False, labels=LABELS)
+            row = {"training": variant, "model": name, "train_share": float(keep.mean()), "alle Testrunden": r.genauigkeit}
             row.update(ok.groupby(b, observed=False).mean().to_dict())
             rows.append(row)
             print(row, flush=True)

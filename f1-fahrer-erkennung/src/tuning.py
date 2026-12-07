@@ -15,7 +15,7 @@ from sklearn.model_selection import ParameterGrid
 from pathlib import Path
 
 from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
-from src.evaluate import evaluate_splits
+from src.bewertung import ueber_aufteilungen_bewerten
 from src.modelle import modelle_erzeugen
 from src.aufteilung import pruefe_keine_ueberschneidung
 from src.stage_a import run_stage_a, summarize_stage_a
@@ -128,8 +128,8 @@ def tune(name: str, X: np.ndarray, y: np.ndarray, df: pd.DataFrame, tuning_races
     for params in ParameterGrid(GRIDS[name] if grid is None else grid):
         t0 = time.perf_counter()
         model = modelle_erzeugen()[name].set_params(**params)
-        res = evaluate_splits(model, X, y, list(tuning_splits(df, tuning_races)), n_jobs=n_jobs)
-        rows.append({**params, "accuracy": res.accuracy, "top3": res.top3,
+        res = ueber_aufteilungen_bewerten(model, X, y, list(tuning_splits(df, tuning_races)), prozesse=n_jobs)
+        rows.append({**params, "accuracy": res.genauigkeit, "top3": res.top3,
                      "seconds": time.perf_counter() - t0})
     return pd.DataFrame(rows).sort_values("accuracy", ascending=False, kind="stable").reset_index(drop=True)
 

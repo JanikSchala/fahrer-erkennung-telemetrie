@@ -14,7 +14,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.konstanten import MINDESTRUNDEN_JE_FAHRER
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix, kontrollmatrix
-from src.evaluate import chance_level, evaluate_splits
+from src.bewertung import zufallsniveau, ueber_aufteilungen_bewerten
 from src.aufteilung import pruefe_keine_ueberschneidung
 
 Split = Literal["loro", "group10", "season"]
@@ -84,25 +84,25 @@ def run_stage_b(df: pd.DataFrame, models: dict[str, BaseEstimator], split: Split
 
     out = {}
     for name, model in models.items():
-        r = evaluate_splits(model, X, y, folds, n_jobs=n_jobs)
-        rows = df.iloc[r.test_index]
-        pred_team = [team_in_race.get((race, p), usual_team[p]) for race, p in zip(rows["race_id"], r.y_pred)]
-        top3 = r.classes[np.argsort(-r.proba, axis=1)[:, :3]]
-        col = {c: i for i, c in enumerate(r.classes)}
+        r = ueber_aufteilungen_bewerten(model, X, y, folds, prozesse=n_jobs)
+        rows = df.iloc[r.testzeilen]
+        pred_team = [team_in_race.get((race, p), usual_team[p]) for race, p in zip(rows["race_id"], r.vorhergesagte_fahrer)]
+        top3 = r.klassen[np.argsort(-r.wahrscheinlichkeiten, axis=1)[:, :3]]
+        col = {c: i for i, c in enumerate(r.klassen)}
         in_team = [max(teammates[(race, t)], key=lambda d: p[col[d]])
-                   for race, t, p in zip(rows["race_id"], rows["team"], r.proba)]
+                   for race, t, p in zip(rows["race_id"], rows["team"], r.wahrscheinlichkeiten)]
         predictions = pd.DataFrame({"race_id": rows["race_id"].to_numpy(), "year": rows["year"].to_numpy(),
-                                    "team": rows["team"].to_numpy(), "driver": r.y_true, "pred": r.y_pred,
-                                    "in_top3": [t in row for t, row in zip(r.y_true, top3)],
+                                    "team": rows["team"].to_numpy(), "driver": r.wahre_fahrer, "pred": r.vorhergesagte_fahrer,
+                                    "in_top3": [t in row for t, row in zip(r.wahre_fahrer, top3)],
                                     "pred_in_team": in_team})
         train_classes = np.unique(np.concatenate([y[tr] for tr, _ in folds]))
         out[name] = StageBResult(
-            model=name, split=split, use=use, accuracy=r.accuracy, top3=r.top3,
+            model=name, split=split, use=use, accuracy=r.genauigkeit, top3=r.top3,
             team_accuracy=float(np.mean(rows["team"].to_numpy() == np.array(pred_team))),
-            balanced_accuracy=float(pd.Series(r.y_true == r.y_pred).groupby(r.y_true).mean().mean()),
+            balanced_accuracy=float(pd.Series(r.wahre_fahrer == r.vorhergesagte_fahrer).groupby(r.wahre_fahrer).mean().mean()),
             within_team_accuracy=_within_team(predictions),
-            chance=chance_level(r.y_true), n_classes=len(train_classes), n_skipped=r.n_skipped,
-            confusion=pd.crosstab(pd.Series(r.y_true, name="driver"), pd.Series(r.y_pred, name="pred")),
+            chance=zufallsniveau(r.wahre_fahrer), n_classes=len(train_classes), n_skipped=r.uebersprungen,
+            confusion=pd.crosstab(pd.Series(r.wahre_fahrer, name="driver"), pd.Series(r.vorhergesagte_fahrer, name="pred")),
             predictions=predictions)
     return out
 

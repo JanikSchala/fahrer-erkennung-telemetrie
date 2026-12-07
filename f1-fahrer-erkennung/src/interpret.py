@@ -12,7 +12,7 @@ from sklearn.preprocessing import StandardScaler
 
 from src.konstanten import KANAELE, MINDESTRUNDEN_JE_FAHRER, KENNZAHLEN, ZUFALLSSTARTWERT
 from src.aufbereitung import geeignete_fahrer, merkmalsmatrix
-from src.evaluate import top_k_accuracy
+from src.bewertung import anteil_unter_den_besten
 from src.modelle import modelle_erzeugen
 
 
@@ -40,7 +40,7 @@ def learning_curve_by_seasons(df: pd.DataFrame, model_name: str, test_year: int 
                          train_years=str(test_year - 1) if k == 1 else f"{first}-{test_year - 1}",
                          train_accuracy=float(np.mean(model.predict(X_train) == y_train)),
                          test_accuracy=float(np.mean(model.predict(X_test) == y_test)),
-                         top3=top_k_accuracy(model.predict_proba(X_test), model.classes_, y_test, k=3),
+                         top3=anteil_unter_den_besten(model.predict_proba(X_test), model.classes_, y_test, anzahl=3),
                          chance=1 / len(classes), n_classes=len(classes),
                          n_train=int(train.sum()), n_test=int(test.sum()), model=model_name))
     return pd.DataFrame(rows)
