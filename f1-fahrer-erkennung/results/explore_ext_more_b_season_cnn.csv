@@ -1,0 +1,2 @@
+model,split,use,accuracy,balanced_accuracy,top3,team_accuracy,within_team_accuracy,chance,n_classes,n_skipped,tag,seconds
+cnn,season,telemetry,0.6302521008403361,0.614678737512689,0.8110036467417155,0.7875376565720628,0.7939577039274924,0.058823529411764705,23,0,more_b_season,40.01014134399884
