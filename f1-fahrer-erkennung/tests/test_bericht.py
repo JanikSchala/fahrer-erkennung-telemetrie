@@ -116,3 +116,11 @@ def test_prozent_im_deutschen_format():
     assert prozent(0.4523) == "45,2 %"
     assert prozent(0.5, 0) == "50 %"
     assert prozent(math.nan) == "–"
+
+
+def test_zahl_mit_tausenderpunkt():
+    from src.bericht import zahl
+    assert zahl(34204) == "34.204"
+    assert zahl(375.4) == "375"
+    assert zahl(1.234, 2) == "1,23"
+    assert zahl(math.nan) == "–"

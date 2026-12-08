@@ -61,3 +61,10 @@ def prozent(wert: float, stellen: int = 1) -> str:
     if wert is None or (isinstance(wert, float) and math.isnan(wert)):
         return "–"
     return f"{wert * 100:.{stellen}f}".replace(".", ",") + " %"
+
+
+def zahl(wert: float, stellen: int = 0) -> str:
+    """34204 → „34.204“, 1.234 mit stellen=2 → „1,23“; NaN → „–“."""
+    if wert is None or (isinstance(wert, float) and math.isnan(wert)):
+        return "–"
+    return f"{wert:,.{stellen}f}".replace(",", "_").replace(".", ",").replace("_", ".")
