@@ -248,3 +248,14 @@ def test_cnn_laeuft_in_stufe_a_und_stufe_c():
     wechsel = rennmittel_abziehen(kuenstliche_runden(fahrersignal=3.0, wechsel={"AAA": ("T2", 3)}))
     ergebnis = stufe_c_rechnen(wechsel, "cnn", mindestrunden=10, modell=_winziges_cnn(), rennen_gruppen=3)
     assert len(ergebnis) >= 1 and (ergebnis["model"] == "cnn").all()
+
+
+def test_standardwerte_entsprechen_dem_tuning():
+    import pandas as pd
+    from src.cnn import CnnKlassifikator
+    datei = PROJEKTORDNER / "results" / "tuning_cnn.csv"
+    if not datei.exists():
+        pytest.skip("tuning_cnn.csv fehlt")
+    beste = pd.read_csv(datei).sort_values("accuracy", ascending=False).iloc[0]
+    standard = CnnKlassifikator()
+    assert (standard.breite, standard.epochen, standard.verschiebung) == (beste.breite, beste.epochen, beste.verschiebung)

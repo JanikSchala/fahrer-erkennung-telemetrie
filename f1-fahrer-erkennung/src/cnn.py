@@ -87,7 +87,7 @@ class CnnKlassifikator(ClassifierMixin, BaseEstimator):
     falls vorhanden, sonst die CPU.
     """
 
-    def __init__(self, breite: int = 2, epochen: int = 30, verschiebung: int = 3, stapelgroesse: int = 256,
+    def __init__(self, breite: int = 2, epochen: int = 30, verschiebung: int = 10, stapelgroesse: int = 256,
                  lernrate: float = 3e-3, gegen_team: float = 0.0, startwert: int = ZUFALLSSTARTWERT,
                  geraet: str = "auto"):
         self.breite = breite
