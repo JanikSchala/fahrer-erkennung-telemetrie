@@ -12,6 +12,8 @@ pip install -r requirements-cnn.txt   # nur für das 1D-CNN (Tests und Serverlä
 pytest -q
 ```
 
+Modelle: L1- und L2-Regression, LDA, KNN, Entscheidungsbaum, Random Forest (scikit-learn) und ein 1D-CNN (Faltungsnetz, PyTorch, `src/cnn.py`) als scikit-learn-Modell. Das CNN trainiert nur auf dem Server mit GPU; torch steht deshalb in einer eigenen Datei `requirements-cnn.txt`. Die Notebooks lesen nur fertige Ergebnisse und laufen ohne torch.
+
 ## Daten ziehen
 
 ```bash
@@ -36,7 +38,7 @@ python -m src.extraktion --abstaende --jahre 2018 2019 2020 2021 --zielordner da
 
 ## Server
 
-Für die schweren Läufe (Stufe B) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
+Für die schweren Läufe (Stufe B, das 1D-CNN auf einer GPU) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
 
 ## Reihenfolge der Notebooks
 
@@ -46,10 +48,10 @@ Die Notebooks in `notebooks/` sind der Bericht und bauen aufeinander auf:
 |---|---|
 | `01_daten_und_exploration` | Daten, Kanäle, erste Auffälligkeiten |
 | `02_aufbereitung` | Filter, Normierung, Rennmittel, Splits; schreibt `data/prepared.parquet` |
-| `03_stufe_a_teamkollegen` | Stufe A: zwei Teamkollegen, Tuning |
+| `03_stufe_a_teamkollegen` | Stufe A: zwei Teamkollegen, Tuning, 1D-CNN |
 | `04_stufe_b_alle_fahrer` | Stufe B: alle Fahrer, Kontrollmodell, teamrelative Merkmale |
 | `05_stufe_c_teamwechsler` | Stufe C: Fahrer nach einem Teamwechsel |
-| `06_interpretation` | Woran erkannt wird: Wichtigkeit, Lasso, Streuung, LDA-Projektion, Lernkurve |
+| `06_interpretation` | Woran erkannt wird: Wichtigkeit, Lasso, Streuung, LDA-Projektion, Lernkurve, was das 1D-CNN sieht |
 | `07_fazit` | Übersicht, Antwort auf „Fahrer oder Auto?“, Grenzen, Bezug zur Vorlesung |
 | `08_erweiterung` | Zusatztests: Verkehr, Qualifying, Saisons 2018 bis 2021, Bruch im Reglement 2022 |
 
@@ -73,8 +75,13 @@ Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wi
 | `python -m scripts.rechne_stufe_a` | `results/stage_a_<modus>.csv` | 03 |
 | `python -m scripts.rechne_stufe_b [abschnitt ...]` | `results/stage_b_*.csv` | 04, 05, 07 |
 | `python -m scripts.rechne_stufe_c [modell ...]` | `results/stage_c_<modell>.csv` | 05 |
+| `python -m scripts.rechne_tuning_cnn` (GPU) | `results/tuning_cnn.csv` | 03 bis 05 |
+| `python -m scripts.rechne_stufe_a --mit-cnn` (GPU) | `results/stage_a_<modus>_cnn.csv` | 03, 07 |
+| `python -m scripts.rechne_stufe_b main season teamrel --mit-cnn` (GPU) | `results/stage_b_*_cnn.csv` | 04, 05, 07 |
+| `python -m scripts.rechne_stufe_c cnn` (GPU) | `results/stage_c_cnn.csv` | 05 |
+| `python -m scripts.rechne_cnn_pruefungen` (GPU) | `results/cnn_pruefungen.csv`, `cnn_saliency.csv` | 06, 07 |
 | `python -m scripts.rechne_interpretation [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
 | `python -m scripts.erweiterung_verkehr` | `results/explore_traffic.csv` | 08 |
 | `python -m scripts.erweiterung_daten [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
 
-Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne).
+Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne). Die CNN-Läufe nutzen eine GPU mit höchstens 3 Prozessen; `scripts/cnn_nachtlauf.sh <gpu>` rechnet sie alle nacheinander (server.md, Abschnitt „CNN (GPU)“).
