@@ -12,12 +12,12 @@ import warnings
 import numpy as np
 import pandas as pd
 from joblib import Parallel, delayed
-from sklearn.model_selection import ParameterGrid
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix
-from src.cnn import HOECHSTENS_GPU_PROZESSE, CnnKlassifikator, cnn_ergebnisordner, fuer_rauchtest_ausduennen
-from src.einstellungen_waehlen import tuning_rennen_waehlen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, CnnKlassifikator
+from src.einstellungen_waehlen import einstellungen_des_gitters, tuning_rennen_waehlen
 from src.ergebnisse import zwischengespeichert
+from src.konstanten import ERGEBNISORDNER
 
 GITTER_CNN = {"breite": [1, 2], "epochen": [30, 60], "verschiebung": [3, 10]}   # aus dem Probelauf
 
@@ -35,7 +35,7 @@ def tuning_rechnen(runden: pd.DataFrame, tuning_rennen: list[str], prozesse: int
     ist_tuning = runden["race_id"].isin(tuning_rennen).to_numpy()
     training, test = np.flatnonzero(~ist_tuning), np.flatnonzero(ist_tuning)
     zeilen = Parallel(n_jobs=prozesse)(delayed(_einstellung_bewerten)(einstellung, merkmale, fahrer, training, test)
-                                       for einstellung in ParameterGrid(GITTER_CNN))
+                                       for einstellung in einstellungen_des_gitters(GITTER_CNN))
     return pd.DataFrame(zeilen).sort_values("accuracy", ascending=False, kind="stable").reset_index(drop=True)
 
 
@@ -50,10 +50,9 @@ def main() -> None:
     alle_runden = aufbereiten(merkmale_laden())
     runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
     tuning_rennen = tuning_rennen_waehlen(runden)
-    runden = fuer_rauchtest_ausduennen(runden)
     print(f"{len(runden)} Runden, {runden['driver'].nunique()} Fahrer, Tuning-Rennen {tuning_rennen}, "
           f"prozesse={prozesse}", flush=True)
-    tabelle = zwischengespeichert(cnn_ergebnisordner() / "tuning_cnn.csv",
+    tabelle = zwischengespeichert(ERGEBNISORDNER / "tuning_cnn.csv",
                                   lambda: tuning_rechnen(runden, tuning_rennen, prozesse),
                                   neu_rechnen=argumente.neu_rechnen)
     print(f"\n== cnn ==\n{tabelle.to_string()}", flush=True)

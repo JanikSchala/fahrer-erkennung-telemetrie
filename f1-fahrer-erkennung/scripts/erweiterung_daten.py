@@ -21,7 +21,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix
 from src.bewertung import ueber_aufteilungen_bewerten
-from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.modelle import modelle_erzeugen
@@ -126,7 +126,6 @@ def mehr_training(prozesse, modellnamen=MODELLE_MEHR_TRAINING):
     runden = aufbereiten(merkmale_laden())
     aeltere_runden = aufbereiten(merkmale_laden(ORDNER_2018_BIS_2021))     # Rennmittel je Rennen, je Ära für sich
     tuning_rennen = tuning_rennen_waehlen(runden[runden["driver"].isin(geeignete_fahrer(runden))])
-    runden, aeltere_runden = fuer_rauchtest_ausduennen(runden), fuer_rauchtest_ausduennen(aeltere_runden)   # nur mit CNN_RAUCHTEST=1
     fahrer = set(geeignete_fahrer(runden))
     print(f"{len(runden)} Runden 2022 bis 2025, dazu {aeltere_runden['driver'].isin(fahrer).sum()} Runden 2018 bis 2021 "
           f"von {aeltere_runden.loc[aeltere_runden['driver'].isin(fahrer), 'driver'].nunique()} der {len(fahrer)} Fahrer",
@@ -135,7 +134,7 @@ def mehr_training(prozesse, modellnamen=MODELLE_MEHR_TRAINING):
     for name in modellnamen:
         ist_cnn = name == "cnn"
         modell = cnn_mit_besten_einstellungen() if ist_cnn else klassische_modelle[name]
-        ordner = cnn_ergebnisordner()                  # results/, im Rauchtest results/rauchtest
+        ordner = ERGEBNISORDNER
         ordner.mkdir(parents=True, exist_ok=True)
         for split in ("loro", "season"):
             pfad = ordner / f"explore_ext_more_b_{split}_{name}.csv"

@@ -87,3 +87,12 @@ def test_ergebnistabelle_behaelt_die_spalten_der_csv():
     tabelle = stufe_a_rechnen(runden, _nur_l2(), "same_race_halves")
     assert list(tabelle.columns) == ["race_id", "year", "team", "driver_a", "driver_b",
                                      "model", "accuracy", "auc", "n_test", "status"]
+
+
+def test_duelle_brauchen_im_probelauf_ein_fuenftel_der_runden(monkeypatch):
+    runden = kuenstliche_runden(runden_je_fahrer=2)            # 2 Runden je Rennen: unter 8, aber über 8 // 5
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert teamkollegen_paare(runden) == []
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert len(teamkollegen_paare(runden)) == len(teamkollegen_paare(kuenstliche_runden()))

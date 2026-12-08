@@ -36,3 +36,54 @@ def test_teamnamen_von_2018_bis_2021_zeigen_auf_das_heutige_team():
     assert einheitlicher_teamname("Racing Point") == "Aston Martin"
     assert einheitlicher_teamname("Renault") == "Alpine"
     assert einheitlicher_teamname("Toro Rosso") == "Racing Bulls"
+
+
+def _ergebnisordner_im_unterprozess(arbeitsordner, **umgebung):
+    import os
+    import subprocess
+    import sys
+    from src.konstanten import PROJEKTORDNER
+    env = {k: v for k, v in os.environ.items() if k not in ("F1_ERGEBNISORDNER", "F1_PROBELAUF", "CNN_RAUCHTEST")}
+    env.update(umgebung, PYTHONPATH=str(PROJEKTORDNER))
+    ausgabe = subprocess.run([sys.executable, "-c", "import src.konstanten as k; print(k.ERGEBNISORDNER)"],
+                             cwd=arbeitsordner, env=env, capture_output=True, text=True, check=True)
+    return ausgabe.stdout.strip()
+
+
+def test_ergebnisordner_ohne_umgebung_ist_results():
+    from src.konstanten import PROJEKTORDNER
+    assert _ergebnisordner_im_unterprozess(PROJEKTORDNER) == str(PROJEKTORDNER / "results")
+
+
+def test_ergebnisordner_aus_umgebung_relativ_zum_projektordner():
+    # Review Focus 6: das Notebook läuft mit Arbeitsordner notebooks/
+    from src.konstanten import PROJEKTORDNER
+    erwartet = str(PROJEKTORDNER / "results" / "neu")
+    assert _ergebnisordner_im_unterprozess(PROJEKTORDNER / "notebooks", F1_ERGEBNISORDNER="results/neu") == erwartet
+    assert _ergebnisordner_im_unterprozess(PROJEKTORDNER, F1_ERGEBNISORDNER="results/neu") == erwartet
+
+
+def test_probelauf_ohne_ordner_schreibt_nach_results_probelauf():
+    from src.konstanten import PROJEKTORDNER
+    assert (_ergebnisordner_im_unterprozess(PROJEKTORDNER, F1_PROBELAUF="1")
+            == str(PROJEKTORDNER / "results" / "probelauf"))
+
+
+def test_probelauf_liest_die_umgebung_beim_aufruf(monkeypatch):
+    from src.konstanten import probelauf
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert not probelauf()
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert probelauf()
+
+
+def test_rundenschwellen_schrumpfen_im_probelauf(monkeypatch):
+    # Ruling: jede 5. Runde ließe sonst Fahrer, Duelle und Wechsel unter die Mindestrunden fallen
+    from src.konstanten import PROBELAUF_JEDE_RUNDE, rundenschwelle
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert rundenschwelle(300) == 300 and rundenschwelle(8) == 8
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert PROBELAUF_JEDE_RUNDE == 5
+    assert rundenschwelle(300) == 60 and rundenschwelle(8) == 1 and rundenschwelle(100) == 20

@@ -5,7 +5,8 @@ import numpy as np
 import pandas as pd
 
 from src.konstanten import (KANAELE, KONTROLL_SPALTEN, MERKMALSORDNER, MINDESTRUNDEN_JE_FAHRER, MINDESTSAISONS,
-                            RASTERPUNKTE, REIFENMISCHUNGEN, einheitlicher_teamname, merkmalsspalten)
+                            PROBELAUF_JEDE_RUNDE, RASTERPUNKTE, REIFENMISCHUNGEN, einheitlicher_teamname,
+                            merkmalsspalten, probelauf, rundenschwelle)
 
 
 def rasterpunkte_von(runden: pd.DataFrame) -> int:
@@ -37,14 +38,20 @@ def raster_vergroebern(runden: pd.DataFrame, rasterpunkte: int) -> pd.DataFrame:
 
 def merkmale_laden(ordner: Path = MERKMALSORDNER) -> pd.DataFrame:
     """Alle Parquet-Dateien eines Ordners als eine Tabelle. Die Spalte team bekommt den heutigen Teamnamen,
-    der ursprüngliche Name steht in team_raw."""
+    der ursprüngliche Name steht in team_raw. Im Probelauf nur jede 5. Runde je Rennen und Fahrer."""
     dateien = sorted(Path(ordner).glob("*.parquet"))
     if not dateien:
         raise FileNotFoundError(f"keine Parquet-Dateien in {ordner}")
     runden = pd.concat((pd.read_parquet(datei) for datei in dateien), ignore_index=True)
     runden["team_raw"] = runden["team"]
     runden["team"] = runden["team"].map(einheitlicher_teamname)
-    return runden.sort_values(["race_id", "driver", "lap_number"]).reset_index(drop=True)
+    runden = runden.sort_values(["race_id", "driver", "lap_number"]).reset_index(drop=True)
+    return fuer_probelauf_ausduennen(runden) if probelauf() else runden
+
+
+def fuer_probelauf_ausduennen(runden: pd.DataFrame, jede: int = PROBELAUF_JEDE_RUNDE) -> pd.DataFrame:
+    """Jede `jede`-te Runde je Rennen und Fahrer behalten (die erste, sechste, …)."""
+    return runden[runden.groupby(["race_id", "driver"]).cumcount() % jede == 0].reset_index(drop=True)
 
 
 def rennmittel_abziehen(runden: pd.DataFrame) -> pd.DataFrame:
@@ -109,9 +116,10 @@ def _uebersicht_je_fahrer(runden: pd.DataFrame) -> pd.DataFrame:
 
 def geeignete_fahrer(runden: pd.DataFrame, mindestrunden: int = MINDESTRUNDEN_JE_FAHRER,
                      mindestsaisons: int = MINDESTSAISONS) -> list[str]:
-    """Fahrer mit mindestens `mindestrunden` Runden aus mindestens `mindestsaisons` Saisons, sortiert."""
+    """Fahrer mit mindestens `mindestrunden` Runden (im Probelauf ein Fünftel) aus mindestens `mindestsaisons`
+    Saisons, sortiert."""
     uebersicht = _uebersicht_je_fahrer(runden)
-    genug = (uebersicht["laps"] >= mindestrunden) & (uebersicht["seasons"] >= mindestsaisons)
+    genug = (uebersicht["laps"] >= rundenschwelle(mindestrunden)) & (uebersicht["seasons"] >= mindestsaisons)
     return sorted(uebersicht.loc[genug, "driver"])
 
 

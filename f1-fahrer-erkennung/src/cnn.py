@@ -11,29 +11,11 @@ import numpy as np
 import pandas as pd
 from sklearn.base import BaseEstimator, ClassifierMixin
 
-from src.konstanten import ERGEBNISORDNER, KANAELE, RASTERPUNKTE, ZUFALLSSTARTWERT
+from src.konstanten import ERGEBNISORDNER, KANAELE, RASTERPUNKTE, ZUFALLSSTARTWERT, probelauf
 
 KANALWERTE = len(KANAELE) * RASTERPUNKTE          # 1600: die Rasterpunkte aller Kanäle
 STAPEL_BEI_VORHERSAGE = 2048
 HOECHSTENS_GPU_PROZESSE = 3      # so viele Prozesse teilen sich höchstens eine GPU (Vorgabe: eine der vier GPUs)
-
-
-def rauchtest() -> bool:
-    """CNN_RAUCHTEST=1: kurzer Probelauf der Skripte (jede 5. Runde, eine Epoche), um Fehler vor dem langen Lauf zu finden."""
-    return os.environ.get("CNN_RAUCHTEST") == "1"
-
-
-def cnn_ergebnisordner() -> Path:
-    """Ordner für die Ergebnisse der CNN-Skripte; im Rauchtest results/rauchtest, damit nichts Echtes überschrieben
-    oder als fertig übersprungen wird."""
-    return ERGEBNISORDNER / "rauchtest" if rauchtest() else ERGEBNISORDNER
-
-
-def fuer_rauchtest_ausduennen(runden: pd.DataFrame) -> pd.DataFrame:
-    """Im Rauchtest jede 5. Runde je Rennen und Fahrer behalten, sonst die Runden unverändert."""
-    if not rauchtest():
-        return runden
-    return runden[runden.groupby(["race_id", "driver"]).cumcount() % 5 == 0].reset_index(drop=True)
 
 
 def rundenprofile(merkmale: np.ndarray) -> np.ndarray:
@@ -135,7 +117,7 @@ class CnnKlassifikator(ClassifierMixin, BaseEstimator):
         netz = _netz_bauen(*self.bauplan_).to(geraet)
         optimierer = torch.optim.AdamW(netz.parameters(), lr=1e-3, weight_decay=1e-2)
         stapel_je_epoche = int(np.ceil(len(y) / self.stapelgroesse))
-        epochen = 1 if rauchtest() else self.epochen
+        epochen = 1 if probelauf() else self.epochen
         zeitplan = torch.optim.lr_scheduler.OneCycleLR(optimierer, max_lr=self.lernrate,
                                                        total_steps=epochen * stapel_je_epoche)
         verlust = nn.CrossEntropyLoss(label_smoothing=0.1)
@@ -241,7 +223,7 @@ def cnn_mit_besten_einstellungen(ergebnisordner: Path | None = None, **weitere) 
 
     So rechnen die Stufen nach dem Tuning ohne Code-Änderung mit den gewählten Einstellungen weiter.
     """
-    datei = Path(ergebnisordner or cnn_ergebnisordner()) / "tuning_cnn.csv"
+    datei = Path(ergebnisordner or ERGEBNISORDNER) / "tuning_cnn.csv"
     einstellungen = {}
     if datei.exists():
         beste = pd.read_csv(datei).sort_values("accuracy", ascending=False).iloc[0]

@@ -15,7 +15,7 @@ from sklearn.model_selection import ParameterGrid
 
 from src.aufteilung import pruefe_keine_ueberschneidung
 from src.bewertung import ueber_aufteilungen_bewerten
-from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT
+from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT, probelauf
 from src.modelle import modelle_erzeugen
 from src.stufe_a import stufe_a_rechnen, stufe_a_zusammenfassen
 
@@ -121,6 +121,12 @@ def aufteilungen_bewertung(runden: pd.DataFrame, tuning_rennen: list[str]) -> It
         yield _ein_rennen_als_test(runden, testrennen)
 
 
+def einstellungen_des_gitters(gitter: dict | list[dict]) -> list[dict]:
+    """Alle Einstellungen des Gitters; im Probelauf nur die erste."""
+    einstellungen = list(ParameterGrid(gitter))
+    return einstellungen[:1] if probelauf() else einstellungen
+
+
 def einstellungen_bewerten(name: str, merkmale: np.ndarray, fahrer: np.ndarray, runden: pd.DataFrame,
                            tuning_rennen: list[str], gitter: dict | list[dict] | None = None,
                            prozesse: int = 1) -> pd.DataFrame:
@@ -130,7 +136,7 @@ def einstellungen_bewerten(name: str, merkmale: np.ndarray, fahrer: np.ndarray, 
     Die Spalten der Tabelle (accuracy, top3, seconds) stehen so in results/tuning_*.csv.
     """
     zeilen = []
-    for einstellung in ParameterGrid(GITTER[name] if gitter is None else gitter):
+    for einstellung in einstellungen_des_gitters(GITTER[name] if gitter is None else gitter):
         startzeit = time.perf_counter()
         modell = modelle_erzeugen()[name].set_params(**einstellung)
         ergebnis = ueber_aufteilungen_bewerten(modell, merkmale, fahrer, list(aufteilungen_tuning(runden, tuning_rennen)),
@@ -185,7 +191,7 @@ def einstellungen_bewerten_stufe_a(name: str, runden: pd.DataFrame, tuning_renne
                                    gitter: dict | list[dict] | None = None, prozesse: int = 1) -> pd.DataFrame:
     """Jede Einstellung auf den Duellen der Tuning-Rennen bewerten (mittlere Genauigkeit), die beste zuerst."""
     zeilen = []
-    for einstellung in ParameterGrid(gitter_stufe_a(name, modus) if gitter is None else gitter):
+    for einstellung in einstellungen_des_gitters(gitter_stufe_a(name, modus) if gitter is None else gitter):
         startzeit = time.perf_counter()
         modell = modelle_erzeugen()[name].set_params(**einstellung)
         tabelle = stufe_a_rechnen(runden, {name: modell}, modus, nur_testen=tuning_rennen, prozesse=prozesse)

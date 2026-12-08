@@ -20,6 +20,7 @@ from sklearn.exceptions import ConvergenceWarning
 from sklearn.metrics import roc_auc_score
 
 from src.aufbereitung import merkmalsmatrix
+from src.konstanten import rundenschwelle
 
 Modus = Literal["same_race_halves", "loro"]
 MINDEST_GEMEINSAME_RENNEN = 3
@@ -40,9 +41,10 @@ ERGEBNISSPALTEN = ["model", "accuracy", "auc", "n_test", "status"]
 
 
 def teamkollegen_paare(runden: pd.DataFrame, mindestrunden: int = 8) -> list[Duell]:
-    """Alle Paare von Fahrern desselben Teams im selben Rennen, jeder mit mindestens mindestrunden Runden."""
+    """Alle Paare von Fahrern desselben Teams im selben Rennen, jeder mit mindestens mindestrunden Runden
+    (im Probelauf ein Fünftel)."""
     rundenzahl = runden.groupby(["race_id", "year", "team", "driver"]).size()
-    rundenzahl = rundenzahl[rundenzahl >= mindestrunden]
+    rundenzahl = rundenzahl[rundenzahl >= rundenschwelle(mindestrunden)]
     duelle = []
     for (rennen, jahr, team), gruppe in rundenzahl.groupby(level=["race_id", "year", "team"]):
         fahrer = sorted(gruppe.index.get_level_values("driver"))

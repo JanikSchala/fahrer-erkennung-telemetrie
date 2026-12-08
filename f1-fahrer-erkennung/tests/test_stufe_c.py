@@ -139,3 +139,12 @@ def test_fahrer_ohne_vorjahr_gilt_nicht_als_gewechselt():
     runden = runden[~((runden["driver"] == "DDD") & (runden["year"] == 2022))]
     runden_2023 = runden[runden["year"] == 2023]
     assert not hat_team_gewechselt(runden_2023, runden, 2023)[(runden_2023["driver"] == "DDD").to_numpy()].any()
+
+
+def test_wechsel_brauchen_im_probelauf_ein_fuenftel_der_runden(monkeypatch):
+    runden = kuenstliche_runden(runden_je_fahrer=10, wechsel={"AAA": ("T2", 4)})   # je Team 30 Runden
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert teamwechsel_finden(runden).empty
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert list(teamwechsel_finden(runden)["driver"]) == ["AAA"]

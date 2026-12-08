@@ -12,7 +12,7 @@ import warnings
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden
 from src.einstellungen_waehlen import GITTER_STUFE_A, modelle_mit_besten_einstellungen, tuning_rennen_waehlen
-from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen
 from src.ergebnisse import zwischengespeichert
 from src.konstanten import ERGEBNISORDNER
 from src.stufe_a import stufe_a_rechnen, stufe_a_zusammenfassen
@@ -31,12 +31,10 @@ def main() -> None:
 
     runden = aufbereiten(merkmale_laden())
     tuning_rennen = tuning_rennen_waehlen(runden[runden["driver"].isin(geeignete_fahrer(runden))])
-    if argumente.mit_cnn:
-        runden = fuer_rauchtest_ausduennen(runden)
     print(f"{len(runden)} Runden, Tuning-Rennen ausgenommen: {len(tuning_rennen)}, prozesse={prozesse}", flush=True)
     for modus in ("same_race_halves", "loro"):
         if argumente.mit_cnn:
-            pfad, modelle = cnn_ergebnisordner() / f"stage_a_{modus}_cnn.csv", {"cnn": cnn_mit_besten_einstellungen()}
+            pfad, modelle = ERGEBNISORDNER / f"stage_a_{modus}_cnn.csv", {"cnn": cnn_mit_besten_einstellungen()}
         else:
             fehlend = [name for name in GITTER_STUFE_A
                        if not (ERGEBNISORDNER / f"tuning_stage_a_{modus}_{name}.csv").exists()]

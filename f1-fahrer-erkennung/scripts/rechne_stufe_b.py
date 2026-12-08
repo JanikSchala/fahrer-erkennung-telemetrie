@@ -21,7 +21,7 @@ from sklearn.model_selection import train_test_split
 from src.aufbereitung import (aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix, raster_vergroebern,
                               teammittel_abziehen)
 from src.bewertung import ueber_aufteilungen_bewerten
-from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen
 from src.einstellungen_waehlen import GITTER_KONTROLLMODELL, modelle_mit_besten_einstellungen, tuning_rennen_waehlen
 from src.konstanten import ERGEBNISORDNER
 from src.modelle import mit_gleich_gewichteten_fahrern, modelle_erzeugen
@@ -71,9 +71,8 @@ def main() -> None:
     if argumente.mit_cnn:
         if set(argumente.abschnitte) - {"main", "season", "teamrel"}:
             raise SystemExit("--mit-cnn gibt es nur für main, season und teamrel")
-        runden = fuer_rauchtest_ausduennen(runden)
         nur_cnn = {"cnn": cnn_mit_besten_einstellungen()}
-        cnn_ordner = cnn_ergebnisordner()
+        cnn_ordner = ERGEBNISORDNER
     print(f"{len(runden)} Runden, {len(tuning_rennen)} Tuning-Rennen nie im Test, prozesse={prozesse}", flush=True)
     modelle = modelle_erzeugen()
     kontrollmodelle = {name: modell for name, modell in modelle_mit_besten_einstellungen("tuning_nuisance_").items()

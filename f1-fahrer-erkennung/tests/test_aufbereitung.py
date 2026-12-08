@@ -269,3 +269,24 @@ def test_teamrelative_merkmale_behalten_fahrer_mit_ungeeignetem_teamkollegen():
     assert np.allclose(relativ.loc[relativ["driver"] == "AAA", spalte].to_numpy(),
                        alle.loc[alle["driver"] == "AAA", spalte].to_numpy())
     assert relativ.index.equals(pd.RangeIndex(len(relativ)))
+
+
+def test_merkmale_laden_duennt_nur_im_probelauf_aus(tmp_path, monkeypatch):
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    runden = kuenstliche_runden(runden_je_fahrer=10)
+    runden.drop(columns="team_raw").to_parquet(tmp_path / "alle.parquet")
+    assert len(merkmale_laden(tmp_path)) == len(runden)
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    duenn = merkmale_laden(tmp_path)
+    assert (duenn.groupby(["race_id", "driver"]).size() == 2).all()
+    assert set(duenn["race_id"]) == set(runden["race_id"]) and list(duenn.index) == list(range(len(duenn)))
+
+
+def test_geeignete_fahrer_brauchen_im_probelauf_ein_fuenftel_der_runden(monkeypatch):
+    runden = kuenstliche_runden(runden_je_fahrer=12)          # 6 Rennen in 2 Saisons: 72 Runden je Fahrer
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert geeignete_fahrer(runden, mindestrunden=300) == []
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert geeignete_fahrer(runden, mindestrunden=300) == sorted(runden["driver"].unique())   # Schwelle 60

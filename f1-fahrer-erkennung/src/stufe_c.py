@@ -16,6 +16,7 @@ from sklearn.base import BaseEstimator, clone
 from sklearn.exceptions import ConvergenceWarning
 
 from src.aufbereitung import merkmalsmatrix
+from src.konstanten import rundenschwelle
 from src.modelle import modelle_erzeugen
 
 WECHSELSPALTEN = ["driver", "old_team", "new_team", "first_new_race", "n_laps_old", "n_laps_new"]
@@ -26,7 +27,7 @@ def teamwechsel_finden(runden: pd.DataFrame, mindestrunden: int = 100) -> pd.Dat
 
     Die Spalte team muss vereinheitlicht sein (dann zählen Umbenennungen nicht). Die Rückkehr in ein
     früheres Team ist kein Wechsel. Vor und nach dem Wechsel braucht der Fahrer je mindestens
-    mindestrunden Runden. Spalten: driver, old_team, new_team, first_new_race, n_laps_old, n_laps_new.
+    mindestrunden Runden (im Probelauf ein Fünftel). Spalten: driver, old_team, new_team, first_new_race, n_laps_old, n_laps_new.
     """
     wechsel = []
     team_je_rennen = (runden.groupby(["driver", "race_id"])["team"].first().reset_index()
@@ -43,7 +44,8 @@ def teamwechsel_finden(runden: pd.DataFrame, mindestrunden: int = 100) -> pd.Dat
             bisherige_teams.add(team)
             aktuelles_team = team
     tabelle = pd.DataFrame(wechsel, columns=WECHSELSPALTEN)
-    tabelle = tabelle[(tabelle["n_laps_old"] >= mindestrunden) & (tabelle["n_laps_new"] >= mindestrunden)]
+    schwelle = rundenschwelle(mindestrunden)
+    tabelle = tabelle[(tabelle["n_laps_old"] >= schwelle) & (tabelle["n_laps_new"] >= schwelle)]
     return tabelle.sort_values("first_new_race", kind="stable").reset_index(drop=True)
 
 
@@ -98,7 +100,7 @@ def _trainieren_und_vorhersagen(runden: pd.DataFrame, training: np.ndarray, test
     """
     trainingsrunden = runden[training]
     rundenzahl = trainingsrunden["driver"].value_counts()
-    trainingsrunden = trainingsrunden[trainingsrunden["driver"].isin(rundenzahl.index[rundenzahl >= mindestrunden])]
+    trainingsrunden = trainingsrunden[trainingsrunden["driver"].isin(rundenzahl.index[rundenzahl >= rundenschwelle(mindestrunden)])]
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
         trainiert = clone(modell).fit(merkmalsmatrix(trainingsrunden), trainingsrunden["driver"].to_numpy())

@@ -201,14 +201,11 @@ def test_nachtlauf_ruft_alle_schritte_in_reihenfolge_auf():
     assert "ABBRUCH" in quelltext                       # ohne Tuning keine weiteren Schritte
 
 
-def test_rauchtest_duennt_aus_und_kuerzt_das_training(monkeypatch):
+def test_probelauf_kuerzt_das_training_auf_eine_epoche(monkeypatch):
     pytest.importorskip("torch")
-    from src.cnn import CnnKlassifikator, fuer_rauchtest_ausduennen
+    from src.cnn import CnnKlassifikator
     runden, merkmale, fahrer = _daten()
-    assert len(fuer_rauchtest_ausduennen(runden)) == len(runden)          # ohne CNN_RAUCHTEST unverändert
-    monkeypatch.setenv("CNN_RAUCHTEST", "1")
-    duenn = fuer_rauchtest_ausduennen(runden)
-    assert 0 < len(duenn) < len(runden) / 3 and set(duenn["race_id"]) == set(runden["race_id"])
+    monkeypatch.setenv("F1_PROBELAUF", "1")
     modell = CnnKlassifikator(breite=1, epochen=50, geraet="cpu").fit(merkmale[:300], fahrer[:300])
     assert modell.epochen_gelaufen_ == 1
 
@@ -261,13 +258,21 @@ def test_standardwerte_entsprechen_dem_tuning():
     assert (standard.breite, standard.epochen, standard.verschiebung) == (beste.breite, beste.epochen, beste.verschiebung)
 
 
-def test_rauchtest_schreibt_nicht_in_die_echten_ergebnisse(monkeypatch):
-    # Review: ein Rauchtest im Hauptordner hätte Ergebnisse aus einer Epoche unter den echten Namen hinterlassen
-    from src.cnn import cnn_ergebnisordner
-    from src.konstanten import ERGEBNISORDNER
-    assert cnn_ergebnisordner() == ERGEBNISORDNER
-    monkeypatch.setenv("CNN_RAUCHTEST", "1")
-    assert cnn_ergebnisordner() == ERGEBNISORDNER / "rauchtest"
-    for skript in ("rechne_tuning_cnn.py", "rechne_cnn_pruefungen.py", "rechne_stufe_a.py", "rechne_stufe_b.py",
-                   "rechne_stufe_c.py"):
-        assert "cnn_ergebnisordner()" in (PROJEKTORDNER / "scripts" / skript).read_text(encoding="utf-8"), skript
+def test_skripte_nutzen_keinen_eigenen_rauchtest_mehr():
+    # Der Probelauf steckt jetzt in src.konstanten (Ergebnisordner) und merkmale_laden (Ausdünnen).
+    import src.cnn as cnn
+    assert not any(hasattr(cnn, name) for name in ("rauchtest", "cnn_ergebnisordner", "fuer_rauchtest_ausduennen"))
+    for skript in (PROJEKTORDNER / "scripts").glob("*.py"):
+        text = skript.read_text(encoding="utf-8")
+        assert "cnn_ergebnisordner" not in text and "fuer_rauchtest_ausduennen" not in text, skript.name
+
+
+def test_tuning_cnn_nimmt_im_probelauf_nur_die_erste_einstellung(monkeypatch):
+    import scripts.rechne_tuning_cnn as tuning_cnn
+    gesehen = []
+    monkeypatch.setattr(tuning_cnn, "_einstellung_bewerten",
+                        lambda einstellung, *rest: gesehen.append(einstellung) or {**einstellung, "accuracy": 0.5})
+    runden = rennmittel_abziehen(kuenstliche_runden())
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    tuning_cnn.tuning_rechnen(runden, ["2022-01"], prozesse=1)
+    assert len(gesehen) == 1

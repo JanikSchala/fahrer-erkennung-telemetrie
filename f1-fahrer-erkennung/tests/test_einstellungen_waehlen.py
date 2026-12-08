@@ -131,3 +131,18 @@ def test_gitter_kontrollmodell_nennt_nur_vorhandene_einstellungen():
     assert set(GITTER_KONTROLLMODELL) == {"forest", "logreg_l2"}
     for name, gitter in GITTER_KONTROLLMODELL.items():
         assert all(schluessel in modelle[name].get_params() for schluessel in gitter), name
+
+
+def test_tuning_nimmt_im_probelauf_nur_die_erste_einstellung(monkeypatch):
+    runden = kuenstliche_runden(fahrersignal=2.0)
+    merkmale, fahrer = merkmalsmatrix(runden), runden["driver"].to_numpy()
+    tuning_rennen = tuning_rennen_waehlen(runden, je_jahr=1)
+    gitter = {"kneighborsclassifier__n_neighbors": [3, 5, 15]}
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    assert len(einstellungen_bewerten("knn", merkmale, fahrer, runden, tuning_rennen, gitter=gitter)) == 3
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert len(einstellungen_bewerten("knn", merkmale, fahrer, runden, tuning_rennen, gitter=gitter)) == 1
+    stufe_a = einstellungen_bewerten_stufe_a("knn", rennmittel_abziehen(runden), tuning_rennen, "same_race_halves",
+                                             gitter=gitter)
+    assert len(stufe_a) == 1
