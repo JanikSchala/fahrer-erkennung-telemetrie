@@ -47,7 +47,7 @@ Die Notebooks in `notebooks/` sind der Bericht und bauen aufeinander auf:
 | Notebook | Inhalt |
 |---|---|
 | `01_daten_und_exploration` | Daten, Kanäle, erste Auffälligkeiten |
-| `02_aufbereitung` | Filter, Normierung, Rennmittel, Splits; schreibt `data/prepared.parquet` |
+| `02_aufbereitung` | Filter, Normierung, Rennmittel, Splits, Rang der Fahrer für die Farben; schreibt `data/prepared.parquet` und `data/fahrer_rang.csv` |
 | `03_stufe_a_teamkollegen` | Stufe A: zwei Teamkollegen, Tuning, 1D-CNN |
 | `04_stufe_b_alle_fahrer` | Stufe B: alle Fahrer, Kontrollmodell, teamrelative Merkmale |
 | `05_stufe_c_teamwechsler` | Stufe C: Fahrer nach einem Teamwechsel |

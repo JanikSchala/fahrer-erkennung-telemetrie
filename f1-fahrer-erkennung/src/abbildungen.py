@@ -4,10 +4,13 @@ from pathlib import Path
 import plotly.graph_objects as go
 import plotly.io as pio
 
+from src.fahrer_rang import GRUPPEN, RANGDATEI, fahrer_rang_laden
 from src.konstanten import ABBILDUNGSORDNER
 
 # Feste Reihenfolge der Farben (auf Farbfehlsichtigkeit geprüft); die Farbe folgt dem Fahrer, nicht dem Rang.
 FARBEN = ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac", "#008a17", "#6a4ce2", "#ec4647"]
+# Farbe nach Rang des Fahrers (mittlerer Endstand 2022 bis 2025, src/fahrer_rang.py); gilt in allen Notebooks gleich.
+GRUPPENFARBEN = {"Top 5": "#0b3d91", "Top 10": "#6ea8e6", "Rest": "#b3b3b3"}
 TEXTFARBE, TEXTFARBE_HELL, GITTERFARBE = "#191919", "#666666", "#e6e6e6"
 ACHSE_RUNDE = "relative Rundendistanz"
 
@@ -35,3 +38,9 @@ def speichern(abbildung: go.Figure, name: str, ordner: Path = ABBILDUNGSORDNER) 
     pfad = Path(ordner) / f"{name}.png"
     abbildung.write_image(pfad, width=abbildung.layout.width or 1100, height=abbildung.layout.height or 450, scale=2)
     return pfad
+
+
+def fahrer_farben(fahrer, rang_datei: Path = RANGDATEI) -> list[str]:
+    """Gruppenfarbe je Fahrer (Top 5, Top 10, Rest); Fahrer ohne Rang zählen zum Rest."""
+    gruppe_von = fahrer_rang_laden(rang_datei).set_index("driver")["gruppe"].to_dict()
+    return [GRUPPENFARBEN[gruppe_von.get(name, list(GRUPPEN)[-1])] for name in fahrer]
