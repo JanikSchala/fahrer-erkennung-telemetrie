@@ -9,7 +9,8 @@ Teile (Aufruf: python -m scripts.erweiterung_daten <teil> ... [--prozesse 9]):
           jeder Aufteilung zusätzlich mit allen Runden 2018 bis 2021 derselben Fahrer; Modelle über --modelle
           (Standard logreg_l2 lda logreg_l1 forest; cnn auf der GPU, höchstens 3 Prozesse)
 Ergebnisse: results/explore_ext_<teil>.csv, für more_b je Split und Modell results/explore_ext_more_b_<split>_<modell>.csv
-und die Vorhersagen je Testrunde results/explore_ext_more_b_pred_<split>_<modell>.csv (fertige werden übersprungen).
+und die Vorhersagen je Testrunde results/explore_ext_more_b_pred_<split>_<modell>.csv. Fertige Dateien werden
+übersprungen (zum Neurechnen löschen).
 """
 import argparse
 import time
@@ -157,20 +158,31 @@ TEILE = {"era_b": aera_stufe_b, "era_c": aera_stufe_c, "cross": saison_zu_saison
          "more_b": mehr_training}
 
 
+def erweiterung_teil(teil, prozesse=9, modellnamen=MODELLE_MEHR_TRAINING) -> None:
+    """Einen Teil rechnen und speichern; liegt seine Datei schon vor, nichts tun (more_b prüft je Split und Modell)."""
+    if teil not in TEILE:
+        raise ValueError(f"unbekannter Teil {teil}")
+    prozesse = max(1, min(prozesse, HOECHSTENS_PROZESSE))
+    warnings.filterwarnings("ignore")
+    print(f"\n== {teil} ==", flush=True)
+    if teil == "more_b":                               # schreibt je Split und Modell eigene Dateien
+        mehr_training(prozesse, modellnamen)
+        return
+    pfad = ERGEBNISORDNER / f"explore_ext_{teil}.csv"
+    if pfad.exists():
+        print(f"  {pfad.name}: vorhanden", flush=True)
+        return
+    TEILE[teil](prozesse).to_csv(pfad, index=False)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("teile", nargs="*", default=["era_b", "era_c", "cross", "quali"])   # more_b nur ausdrücklich
     parser.add_argument("--prozesse", type=int, default=9)
     parser.add_argument("--modelle", nargs="+", default=list(MODELLE_MEHR_TRAINING), help="nur für more_b")
     argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_PROZESSE))
-    warnings.filterwarnings("ignore")
     for teil in argumente.teile:
-        print(f"\n== {teil} ==", flush=True)
-        if teil == "more_b":                           # schreibt je Split und Modell eigene Dateien
-            mehr_training(prozesse, argumente.modelle)
-            continue
-        TEILE[teil](prozesse).to_csv(ERGEBNISORDNER / f"explore_ext_{teil}.csv", index=False)
+        erweiterung_teil(teil, prozesse=argumente.prozesse, modellnamen=argumente.modelle)
 
 
 if __name__ == "__main__":

@@ -52,42 +52,51 @@ def lasso_rechnen(runden):
     return uebersicht, pd.concat([abschnitte, je_fahrer], axis=1)
 
 
+DATEI_JE_ABSCHNITT = {"importance": "importance_forest.csv", "lasso": "lasso_coef.csv", "curve": "learning_curve.csv",
+                      "projection": "lda_projection.csv"}
+
+
+def interpretation_abschnitt(abschnitt, prozesse=9) -> None:
+    """Einen Abschnitt für Notebook 06 rechnen und speichern; liegt seine Datei schon vor, nichts tun."""
+    if abschnitt not in DATEI_JE_ABSCHNITT:
+        raise ValueError(f"unbekannter Abschnitt {abschnitt}")
+    if (ERGEBNISORDNER / DATEI_JE_ABSCHNITT[abschnitt]).exists():
+        print(f"  {abschnitt}: vorhanden", flush=True)
+        return
+    prozesse = max(1, min(prozesse, HOECHSTENS_PROZESSE))
+    warnings.filterwarnings("ignore")
+    alle_runden = aufbereiten(merkmale_laden())
+    tuning_rennen = tuning_rennen_waehlen(alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))])
+    runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
+    print(f"{abschnitt}: {len(runden)} Runden, {runden['driver'].nunique()} Fahrer", flush=True)
+    startzeit = time.perf_counter()
+    if abschnitt == "importance":
+        teamrelative_runden = teamrelative_merkmale(alle_runden, geeignete_fahrer(alle_runden))
+        wichtigkeit_rechnen(runden, teamrelative_runden, prozesse).to_csv(
+            ERGEBNISORDNER / "importance_forest.csv", index=False)
+    elif abschnitt == "lasso":
+        uebersicht, je_fahrer = lasso_rechnen(runden)
+        je_fahrer.to_csv(ERGEBNISORDNER / "lasso_coef_by_driver.csv", index=False)
+        uebersicht.to_csv(ERGEBNISORDNER / "lasso_coef.csv", index=False)
+    elif abschnitt == "curve":
+        pd.concat([lernkurve_ueber_saisons(alle_runden, modellname, nie_testen=tuning_rennen)
+                   for modellname in ("lda", "logreg_l2")],
+                  ignore_index=True).to_csv(ERGEBNISORDNER / "learning_curve.csv", index=False)
+    else:                                              # projection
+        koordinaten, anteile = lda_projektion(merkmalsmatrix(runden), runden["driver"].to_numpy())
+        runden[["race_id", "year", "driver", "team"]].assign(
+            z1=koordinaten[:, 0], z2=koordinaten[:, 1], explained_1=anteile[0], explained_2=anteile[1]).to_csv(
+            ERGEBNISORDNER / "lda_projection.csv", index=False)
+    print(f"  {abschnitt}: fertig, {time.perf_counter() - startzeit:.0f} s", flush=True)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("abschnitte", nargs="*", default=ABSCHNITTE)
     parser.add_argument("--prozesse", type=int, default=16)
     argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_PROZESSE))
-    warnings.filterwarnings("ignore")
-
-    alle_runden = aufbereiten(merkmale_laden())
-    tuning_rennen = tuning_rennen_waehlen(alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))])
-    runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
-    print(f"{len(runden)} Runden, {runden['driver'].nunique()} Fahrer", flush=True)
-
     for abschnitt in argumente.abschnitte:
-        startzeit = time.perf_counter()
-        if abschnitt == "importance" and not (ERGEBNISORDNER / "importance_forest.csv").exists():
-            teamrelative_runden = teamrelative_merkmale(alle_runden, geeignete_fahrer(alle_runden))
-            wichtigkeit_rechnen(runden, teamrelative_runden, prozesse).to_csv(
-                ERGEBNISORDNER / "importance_forest.csv", index=False)
-        elif abschnitt == "lasso" and not (ERGEBNISORDNER / "lasso_coef.csv").exists():
-            uebersicht, je_fahrer = lasso_rechnen(runden)
-            je_fahrer.to_csv(ERGEBNISORDNER / "lasso_coef_by_driver.csv", index=False)
-            uebersicht.to_csv(ERGEBNISORDNER / "lasso_coef.csv", index=False)
-        elif abschnitt == "curve" and not (ERGEBNISORDNER / "learning_curve.csv").exists():
-            pd.concat([lernkurve_ueber_saisons(alle_runden, modellname, nie_testen=tuning_rennen)
-                       for modellname in ("lda", "logreg_l2")],
-                      ignore_index=True).to_csv(ERGEBNISORDNER / "learning_curve.csv", index=False)
-        elif abschnitt == "projection" and not (ERGEBNISORDNER / "lda_projection.csv").exists():
-            koordinaten, anteile = lda_projektion(merkmalsmatrix(runden), runden["driver"].to_numpy())
-            runden[["race_id", "year", "driver", "team"]].assign(
-                z1=koordinaten[:, 0], z2=koordinaten[:, 1], explained_1=anteile[0], explained_2=anteile[1]).to_csv(
-                ERGEBNISORDNER / "lda_projection.csv", index=False)
-        else:
-            print(f"  {abschnitt}: vorhanden oder unbekannt", flush=True)
-            continue
-        print(f"  {abschnitt}: fertig, {time.perf_counter() - startzeit:.0f} s", flush=True)
+        interpretation_abschnitt(abschnitt, prozesse=argumente.prozesse)
 
 
 if __name__ == "__main__":

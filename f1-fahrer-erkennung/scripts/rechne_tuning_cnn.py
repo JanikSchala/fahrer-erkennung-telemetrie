@@ -39,23 +39,26 @@ def tuning_rechnen(runden: pd.DataFrame, tuning_rennen: list[str], prozesse: int
     return pd.DataFrame(zeilen).sort_values("accuracy", ascending=False, kind="stable").reset_index(drop=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--prozesse", type=int, default=HOECHSTENS_GPU_PROZESSE)
-    parser.add_argument("--neu-rechnen", action="store_true")
-    argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_GPU_PROZESSE))
+def tuning_cnn_laufen(prozesse=HOECHSTENS_GPU_PROZESSE, neu_rechnen=False) -> None:
+    """Tuning des CNN rechnen und nach tuning_cnn.csv schreiben (vorhanden: nur lesen, außer neu_rechnen)."""
+    prozesse = max(1, min(prozesse, HOECHSTENS_GPU_PROZESSE))
     warnings.filterwarnings("ignore")
-
     alle_runden = aufbereiten(merkmale_laden())
     runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
     tuning_rennen = tuning_rennen_waehlen(runden)
     print(f"{len(runden)} Runden, {runden['driver'].nunique()} Fahrer, Tuning-Rennen {tuning_rennen}, "
           f"prozesse={prozesse}", flush=True)
     tabelle = zwischengespeichert(ERGEBNISORDNER / "tuning_cnn.csv",
-                                  lambda: tuning_rechnen(runden, tuning_rennen, prozesse),
-                                  neu_rechnen=argumente.neu_rechnen)
+                                  lambda: tuning_rechnen(runden, tuning_rennen, prozesse), neu_rechnen=neu_rechnen)
     print(f"\n== cnn ==\n{tabelle.to_string()}", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--prozesse", type=int, default=HOECHSTENS_GPU_PROZESSE)
+    parser.add_argument("--neu-rechnen", action="store_true")
+    argumente = parser.parse_args()
+    tuning_cnn_laufen(prozesse=argumente.prozesse, neu_rechnen=argumente.neu_rechnen)
 
 
 if __name__ == "__main__":

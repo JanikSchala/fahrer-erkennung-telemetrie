@@ -123,13 +123,10 @@ def pruefungen_rechnen(runden: pd.DataFrame, tuning_rennen: list[str], prozesse:
     return pd.DataFrame(zeilen), karte
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--prozesse", type=int, default=HOECHSTENS_GPU_PROZESSE)
-    argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_GPU_PROZESSE))
+def cnn_pruefungen_laufen(prozesse=HOECHSTENS_GPU_PROZESSE) -> None:
+    """Prüfungen und Saliency rechnen und nach cnn_pruefungen.csv und cnn_saliency.csv schreiben (Fertiges bleibt)."""
+    prozesse = max(1, min(prozesse, HOECHSTENS_GPU_PROZESSE))
     warnings.filterwarnings("ignore")
-
     alle_runden = aufbereiten(merkmale_laden())
     runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
     tuning_rennen = tuning_rennen_waehlen(runden)
@@ -145,6 +142,13 @@ def main() -> None:
     pruefungen = zwischengespeichert(ERGEBNISORDNER / "cnn_pruefungen.csv", lambda: rechnen()["pruefungen"])
     zwischengespeichert(ERGEBNISORDNER / "cnn_saliency.csv", lambda: rechnen()["karte"])
     print(f"\n{pruefungen.round(3).to_string()}\n({time.perf_counter() - startzeit:.0f} s)", flush=True)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--prozesse", type=int, default=HOECHSTENS_GPU_PROZESSE)
+    argumente = parser.parse_args()
+    cnn_pruefungen_laufen(prozesse=argumente.prozesse)
 
 
 if __name__ == "__main__":

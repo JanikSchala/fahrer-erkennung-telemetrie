@@ -3,7 +3,7 @@
 Stufe B, LORO, L2 und LDA. Training: alle Runden bzw. nur Runden mit mindestens 1 s / 2 s Abstand zum
 Vordermann am Rundenstart. Test: immer alle Runden des Testrennens, ausgewertet nach Abstand.
 Aufruf auf dem Server: python -m scripts.erweiterung_verkehr --prozesse 9
-Ergebnis: results/explore_traffic.csv
+Ergebnis: results/explore_traffic.csv (liegt sie schon vor, wird nichts gerechnet; zum Neurechnen löschen).
 """
 import argparse
 import warnings
@@ -31,17 +31,8 @@ def abstaende_laden() -> pd.DataFrame:
     return pd.concat((pd.read_parquet(datei) for datei in dateien), ignore_index=True)
 
 
-def main() -> None:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--prozesse", type=int, default=9)
-    argumente = parser.parse_args()
-    prozesse = max(1, min(argumente.prozesse, HOECHSTENS_PROZESSE))
-    warnings.filterwarnings("ignore")
-
-    alle_runden = aufbereiten(merkmale_laden())
-    alle_runden = alle_runden.merge(abstaende_laden(), on=["race_id", "driver", "lap_number"], how="left")
-    tuning_rennen = tuning_rennen_waehlen(alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))])
-    runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
+def verkehr_rechnen(runden, tuning_rennen, prozesse) -> pd.DataFrame:
+    """Je Trainingsvariante und Modell die Genauigkeit über alle Testrunden und je Abstandsklasse."""
     merkmale, fahrer = merkmalsmatrix(runden), runden["driver"].to_numpy()
     abstand = runden["gap_ahead_s"].to_numpy()
     aufteilungen = list(aufteilungen_stufe_b(runden, "loro", tuning_rennen))
@@ -69,7 +60,29 @@ def main() -> None:
             zeile.update(richtig.groupby(abstandsklasse, observed=False).mean().to_dict())
             zeilen.append(zeile)
             print(zeile, flush=True)
-    pd.DataFrame(zeilen).to_csv(ERGEBNISORDNER / "explore_traffic.csv", index=False)
+    return pd.DataFrame(zeilen)
+
+
+def verkehr_laufen(prozesse=9) -> None:
+    """Verkehrsfilter rechnen und nach explore_traffic.csv schreiben; liegt die Datei schon vor, nichts tun."""
+    pfad = ERGEBNISORDNER / "explore_traffic.csv"
+    if pfad.exists():
+        print("explore_traffic.csv: vorhanden", flush=True)
+        return
+    prozesse = max(1, min(prozesse, HOECHSTENS_PROZESSE))
+    warnings.filterwarnings("ignore")
+    alle_runden = aufbereiten(merkmale_laden())
+    alle_runden = alle_runden.merge(abstaende_laden(), on=["race_id", "driver", "lap_number"], how="left")
+    tuning_rennen = tuning_rennen_waehlen(alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))])
+    runden = alle_runden[alle_runden["driver"].isin(geeignete_fahrer(alle_runden))].reset_index(drop=True)
+    verkehr_rechnen(runden, tuning_rennen, prozesse).to_csv(pfad, index=False)
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--prozesse", type=int, default=9)
+    argumente = parser.parse_args()
+    verkehr_laufen(prozesse=argumente.prozesse)
 
 
 if __name__ == "__main__":
