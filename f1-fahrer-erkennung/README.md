@@ -83,5 +83,6 @@ Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wi
 | `python -m scripts.rechne_interpretation [abschnitt ...]` | `results/importance_forest.csv`, `lasso_coef*.csv`, `learning_curve.csv`, `lda_projection.csv` | 06 |
 | `python -m scripts.erweiterung_verkehr` | `results/explore_traffic.csv` | 08 |
 | `python -m scripts.erweiterung_daten [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
+| `python -m scripts.erweiterung_daten more_b --modelle logreg_l2 lda cnn` (CNN auf der GPU) | `results/explore_ext_more_b_*.csv` | 08 |
 
 Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne). Die CNN-Läufe nutzen eine GPU mit höchstens 3 Prozessen; `scripts/cnn_nachtlauf.sh <gpu>` rechnet sie alle nacheinander (server.md, Abschnitt „CNN (GPU)“).
