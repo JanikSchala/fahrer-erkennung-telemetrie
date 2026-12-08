@@ -40,3 +40,29 @@ def test_fahrer_farben_folgt_der_gruppe_und_unbekannte_sind_grau(tmp_path):
 def test_fehlende_rangdatei_nennt_notebook_02(tmp_path):
     with pytest.raises(FileNotFoundError, match="02_aufbereitung"):
         fahrer_rang_laden(tmp_path / "gibt_es_nicht.csv")
+
+
+def _rangdatei(tmp_path):
+    pfad = tmp_path / "rang.csv"
+    fahrer_rang_berechnen(_endstaende()).to_csv(pfad, index=False)
+    return pfad
+
+
+def test_fahrer_marke_ist_ein_farbiger_punkt_vor_dem_text(tmp_path):
+    from src.abbildungen import fahrer_marke
+    marke = fahrer_marke("AAA", "AAA: Test", rang_datei=_rangdatei(tmp_path))
+    assert GRUPPENFARBEN["Top 5"] in marke and marke.endswith("AAA: Test") and "●" in marke
+
+
+def test_farbe_des_bestplatzierten_nimmt_die_beste_gruppe_des_paars(tmp_path):
+    from src.abbildungen import farbe_des_bestplatzierten
+    assert farbe_des_bestplatzierten(["CCC", "BBB"], rang_datei=_rangdatei(tmp_path)) == GRUPPENFARBEN["Top 10"]
+    assert farbe_des_bestplatzierten(["CCC", "XXX"], rang_datei=_rangdatei(tmp_path)) == GRUPPENFARBEN["Rest"]
+
+
+def test_rang_legende_nennt_alle_gruppen():
+    import plotly.graph_objects as go
+    from src.abbildungen import rang_legende
+    abbildung = rang_legende(go.Figure())
+    text = abbildung.layout.annotations[0].text
+    assert all(gruppe in text for gruppe in GRUPPEN) and all(farbe in text for farbe in GRUPPENFARBEN.values())

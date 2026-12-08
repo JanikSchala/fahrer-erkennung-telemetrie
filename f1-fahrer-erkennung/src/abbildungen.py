@@ -44,3 +44,24 @@ def fahrer_farben(fahrer, rang_datei: Path = RANGDATEI) -> list[str]:
     """Gruppenfarbe je Fahrer (Top 5, Top 10, Rest); Fahrer ohne Rang zählen zum Rest."""
     gruppe_von = fahrer_rang_laden(rang_datei).set_index("driver")["gruppe"].to_dict()
     return [GRUPPENFARBEN[gruppe_von.get(name, list(GRUPPEN)[-1])] for name in fahrer]
+
+
+def fahrer_marke(kuerzel: str, text: str, rang_datei: Path = RANGDATEI) -> str:
+    """Text mit einem Punkt in der Gruppenfarbe des Fahrers davor (für Achsenbeschriftungen, in denen Text nicht eingefärbt werden kann)."""
+    return f'<span style="color:{fahrer_farben([kuerzel], rang_datei)[0]}">●</span> {text}'
+
+
+def farbe_des_bestplatzierten(fahrer, rang_datei: Path = RANGDATEI) -> str:
+    """Gruppenfarbe des am besten platzierten Fahrers einer Gruppe von Fahrern (z. B. ein Teamduell)."""
+    gruppe_von = fahrer_rang_laden(rang_datei).set_index("driver")["gruppe"].to_dict()
+    reihenfolge = list(GRUPPEN)
+    beste = min((gruppe_von.get(name, reihenfolge[-1]) for name in fahrer), key=reihenfolge.index)
+    return GRUPPENFARBEN[beste]
+
+
+def rang_legende(abbildung: go.Figure, y: float = 1.0) -> go.Figure:
+    """Kleine Legende (Punkte in den Gruppenfarben) oben rechts in die Abbildung schreiben."""
+    text = "   ".join(f'<span style="color:{farbe}">●</span> {gruppe}' for gruppe, farbe in GRUPPENFARBEN.items())
+    abbildung.add_annotation(text=f"Rang: {text}", xref="paper", yref="paper", x=1, y=y, xanchor="right", yanchor="bottom", showarrow=False,
+                             font=dict(size=12, color=TEXTFARBE_HELL))
+    return abbildung
