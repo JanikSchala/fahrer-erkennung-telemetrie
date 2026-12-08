@@ -1,6 +1,7 @@
 """Werkzeuge des Bericht-Notebooks (notebooks/00_bericht.ipynb): nummerierte Abbildungen, geprüfte Aussagen,
 Ergebnisse lesen, Quelltext zeigen, Zahlen im deutschen Format."""
 import inspect
+import textwrap
 import math
 
 import pandas as pd
@@ -51,9 +52,25 @@ def ergebnis(datei: str) -> pd.DataFrame:
     return pd.read_csv(ERGEBNISORDNER / datei)
 
 
-def quelltext(objekt) -> Markdown:
-    """Quelltext einer Funktion oder Klasse als Codeblock (ohne sie auszuführen)."""
-    return Markdown(f"```python\n{inspect.getsource(objekt)}```")
+def quelltext(objekt, ausschnitt: str | None = None) -> Markdown:
+    """Quelltext einer Funktion oder Klasse als Codeblock (ohne sie auszuführen).
+
+    Mit `ausschnitt` nur die Anweisung, die in der Zeile mit diesem Text beginnt, bis ihre Klammern geschlossen
+    sind (z. B. ein Eintrag aus modelle_erzeugen), ohne den gemeinsamen Einzug."""
+    text = inspect.getsource(objekt)
+    if ausschnitt is not None:
+        zeilen = text.split("\n")
+        anfang = next((nummer for nummer, zeile in enumerate(zeilen) if ausschnitt in zeile), None)
+        if anfang is None:
+            raise ValueError(f"{ausschnitt!r} steht nicht im Quelltext von {objekt.__qualname__}")
+        offen, ende = 0, anfang
+        for ende in range(anfang, len(zeilen)):
+            code = zeilen[ende].split("#")[0]
+            offen += sum(code.count(zeichen) for zeichen in "([{") - sum(code.count(zeichen) for zeichen in ")]}")
+            if offen <= 0:
+                break
+        text = textwrap.dedent("\n".join(zeilen[anfang:ende + 1])).rstrip(",") + "\n"
+    return Markdown(f"```python\n{text}```")
 
 
 def prozent(wert: float, stellen: int = 1) -> str:

@@ -124,3 +124,17 @@ def test_zahl_mit_tausenderpunkt():
     assert zahl(375.4) == "375"
     assert zahl(1.234, 2) == "1,23"
     assert zahl(math.nan) == "–"
+
+
+def test_quelltext_ausschnitt_zeigt_nur_den_eintrag():
+    from src.bericht import quelltext
+    from src.modelle import modelle_erzeugen
+    text = quelltext(modelle_erzeugen, ausschnitt='"lda":').data
+    assert text.startswith("```python\n") and text.endswith("```")
+    zeilen = text.strip("`").removeprefix("python\n").rstrip("\n").split("\n")
+    assert zeilen[0].lstrip().startswith('"lda": make_pipeline(StandardScaler(), PCA(')
+    assert "LinearDiscriminantAnalysis(solver=\"svd\")" in zeilen[-1] and len(zeilen) == 2
+    assert all(not zeile.startswith("        ") or zeile.startswith(" ") for zeile in zeilen)
+    assert zeilen[0].startswith('"lda"')                      # Einzug entfernt
+    with pytest.raises(ValueError):
+        quelltext(modelle_erzeugen, ausschnitt='"gibt_es_nicht":')
