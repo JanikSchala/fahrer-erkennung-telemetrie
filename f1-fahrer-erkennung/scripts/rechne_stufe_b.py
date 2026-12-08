@@ -21,7 +21,7 @@ from sklearn.model_selection import train_test_split
 from src.aufbereitung import (aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix, raster_vergroebern,
                               teammittel_abziehen)
 from src.bewertung import ueber_aufteilungen_bewerten
-from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
 from src.einstellungen_waehlen import GITTER_KONTROLLMODELL, modelle_mit_besten_einstellungen, tuning_rennen_waehlen
 from src.konstanten import ERGEBNISORDNER
 from src.modelle import mit_gleich_gewichteten_fahrern, modelle_erzeugen
@@ -36,10 +36,11 @@ KANALAUSWAHL = {"speed": ("speed",), "speed_throttle": ("speed", "throttle"),
 
 
 def stufe_b_speichern(kennung, runden, modelle, aufteilung, nie_testen, prozesse, vorhersagen_speichern=False,
-                      **weitere_einstellungen):
-    """Je Modell Stufe B rechnen und als CSV speichern, außer die Datei liegt schon vor."""
+                      ordner=None, **weitere_einstellungen):
+    """Je Modell Stufe B rechnen und als CSV speichern (in ordner, sonst results/), außer die Datei liegt schon vor."""
+    ordner = ordner or ERGEBNISORDNER
     for name, modell in modelle.items():
-        pfad = ERGEBNISORDNER / f"stage_b_{kennung}_{name}.csv"
+        pfad = ordner / f"stage_b_{kennung}_{name}.csv"
         if pfad.exists():
             print(f"  {kennung}/{name}: vorhanden", flush=True)
             continue
@@ -48,7 +49,7 @@ def stufe_b_speichern(kennung, runden, modelle, aufteilung, nie_testen, prozesse
                                      **weitere_einstellungen)
         tabelle = ergebnistabelle(ergebnisse).assign(tag=kennung, seconds=time.perf_counter() - startzeit)
         if vorhersagen_speichern:
-            ergebnisse[name].vorhersagen.to_csv(ERGEBNISORDNER / f"stage_b_pred_{kennung}_{name}.csv", index=False)
+            ergebnisse[name].vorhersagen.to_csv(ordner / f"stage_b_pred_{kennung}_{name}.csv", index=False)
         tabelle.to_csv(pfad, index=False)
         zeile = tabelle.iloc[0]
         print(f"  {kennung}/{name}: Fahrer {zeile.accuracy:.3f}, Team {zeile.team_accuracy:.3f}, "
@@ -72,6 +73,7 @@ def main() -> None:
             raise SystemExit("--mit-cnn gibt es nur für main, season und teamrel")
         runden = fuer_rauchtest_ausduennen(runden)
         nur_cnn = {"cnn": cnn_mit_besten_einstellungen()}
+        cnn_ordner = cnn_ergebnisordner()
     print(f"{len(runden)} Runden, {len(tuning_rennen)} Tuning-Rennen nie im Test, prozesse={prozesse}", flush=True)
     modelle = modelle_erzeugen()
     kontrollmodelle = {name: modell for name, modell in modelle_mit_besten_einstellungen("tuning_nuisance_").items()
@@ -82,15 +84,17 @@ def main() -> None:
         print(f"\n== {abschnitt} ==", flush=True)
         if argumente.mit_cnn:
             if abschnitt == "main":
-                stufe_b_speichern("loro", runden, nur_cnn, "loro", tuning_rennen, prozesse, vorhersagen_speichern=True)
+                stufe_b_speichern("loro", runden, nur_cnn, "loro", tuning_rennen, prozesse, vorhersagen_speichern=True,
+                                  ordner=cnn_ordner)
             elif abschnitt == "season":
-                stufe_b_speichern("season", runden, nur_cnn, "season", tuning_rennen, prozesse, vorhersagen_speichern=True)
+                stufe_b_speichern("season", runden, nur_cnn, "season", tuning_rennen, prozesse, vorhersagen_speichern=True,
+                                  ordner=cnn_ordner)
             else:                                      # teamrel: CNN-Einstellungen aus dem Tuning ohne Teamabzug
                 teamrelativ = teammittel_abziehen(runden).reset_index(drop=True)
                 stufe_b_speichern("loro_teamrel", teamrelativ, nur_cnn, "loro", tuning_rennen, prozesse,
-                                  vorhersagen_speichern=True)
+                                  vorhersagen_speichern=True, ordner=cnn_ordner)
                 stufe_b_speichern("season_teamrel", teamrelativ, nur_cnn, "season", tuning_rennen, prozesse,
-                                  vorhersagen_speichern=True)
+                                  vorhersagen_speichern=True, ordner=cnn_ordner)
         elif abschnitt == "main":
             reihenfolge = ["lda", "logreg_l2", "knn", "tree", "forest", "logreg_l1"]
             stufe_b_speichern("loro", runden, {name: modelle[name] for name in reihenfolge}, "loro", tuning_rennen,

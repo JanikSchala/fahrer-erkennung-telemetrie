@@ -14,7 +14,7 @@ import time
 import warnings
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden
-from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 from src.konstanten import ERGEBNISORDNER
 from src.stufe_c import stufe_c_rechnen, teamwechsel_finden
@@ -39,7 +39,8 @@ def main() -> None:
         runden = fuer_rauchtest_ausduennen(runden)
     print(f"{len(runden)} Runden, {len(teamwechsel_finden(runden))} Wechsel, Tuning-Rennen {tuning_rennen}", flush=True)
     for name in argumente.modelle:
-        pfad = ERGEBNISORDNER / (f"stage_c_{name}.csv" if argumente.rennen_gruppen else f"stage_c_samerace_{name}.csv")
+        ordner = cnn_ergebnisordner() if name == "cnn" else ERGEBNISORDNER
+        pfad = ordner / (f"stage_c_{name}.csv" if argumente.rennen_gruppen else f"stage_c_samerace_{name}.csv")
         if pfad.exists():
             print(f"  {name}: vorhanden", flush=True)
             continue

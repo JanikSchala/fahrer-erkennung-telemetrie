@@ -259,3 +259,15 @@ def test_standardwerte_entsprechen_dem_tuning():
     beste = pd.read_csv(datei).sort_values("accuracy", ascending=False).iloc[0]
     standard = CnnKlassifikator()
     assert (standard.breite, standard.epochen, standard.verschiebung) == (beste.breite, beste.epochen, beste.verschiebung)
+
+
+def test_rauchtest_schreibt_nicht_in_die_echten_ergebnisse(monkeypatch):
+    # Review: ein Rauchtest im Hauptordner hätte Ergebnisse aus einer Epoche unter den echten Namen hinterlassen
+    from src.cnn import cnn_ergebnisordner
+    from src.konstanten import ERGEBNISORDNER
+    assert cnn_ergebnisordner() == ERGEBNISORDNER
+    monkeypatch.setenv("CNN_RAUCHTEST", "1")
+    assert cnn_ergebnisordner() == ERGEBNISORDNER / "rauchtest"
+    for skript in ("rechne_tuning_cnn.py", "rechne_cnn_pruefungen.py", "rechne_stufe_a.py", "rechne_stufe_b.py",
+                   "rechne_stufe_c.py"):
+        assert "cnn_ergebnisordner()" in (PROJEKTORDNER / "scripts" / skript).read_text(encoding="utf-8"), skript

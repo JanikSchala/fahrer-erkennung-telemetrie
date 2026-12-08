@@ -22,11 +22,11 @@ import pandas as pd
 from joblib import Parallel, delayed
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix
-from src.cnn import (HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen, glaetten,
+from src.cnn import (HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen, glaetten,
                      kanal_abdecken, saliency)
 from src.einstellungen_waehlen import aufteilungen_bewertung, tuning_rennen_waehlen
 from src.ergebnisse import zwischengespeichert
-from src.konstanten import ERGEBNISORDNER, KANAELE
+from src.konstanten import KANAELE
 from src.stufe_c import hat_team_gewechselt
 
 GEGEN_TEAM = (0.3, 1.0)
@@ -143,8 +143,8 @@ def main() -> None:
             ergebnis["pruefungen"], ergebnis["karte"] = pruefungen_rechnen(runden, tuning_rennen, prozesse)
         return ergebnis
 
-    pruefungen = zwischengespeichert(ERGEBNISORDNER / "cnn_pruefungen.csv", lambda: rechnen()["pruefungen"])
-    zwischengespeichert(ERGEBNISORDNER / "cnn_saliency.csv", lambda: rechnen()["karte"])
+    pruefungen = zwischengespeichert(cnn_ergebnisordner() / "cnn_pruefungen.csv", lambda: rechnen()["pruefungen"])
+    zwischengespeichert(cnn_ergebnisordner() / "cnn_saliency.csv", lambda: rechnen()["karte"])
     print(f"\n{pruefungen.round(3).to_string()}\n({time.perf_counter() - startzeit:.0f} s)", flush=True)
 
 

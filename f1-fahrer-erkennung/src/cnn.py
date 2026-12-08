@@ -23,6 +23,12 @@ def rauchtest() -> bool:
     return os.environ.get("CNN_RAUCHTEST") == "1"
 
 
+def cnn_ergebnisordner() -> Path:
+    """Ordner für die Ergebnisse der CNN-Skripte; im Rauchtest results/rauchtest, damit nichts Echtes überschrieben
+    oder als fertig übersprungen wird."""
+    return ERGEBNISORDNER / "rauchtest" if rauchtest() else ERGEBNISORDNER
+
+
 def fuer_rauchtest_ausduennen(runden: pd.DataFrame) -> pd.DataFrame:
     """Im Rauchtest jede 5. Runde je Rennen und Fahrer behalten, sonst die Runden unverändert."""
     if not rauchtest():
@@ -230,12 +236,12 @@ def saliency(modell: "CnnKlassifikator", X, y) -> pd.DataFrame:
     return pd.DataFrame((summe / max(len(profile), 1)).T, columns=list(KANAELE))
 
 
-def cnn_mit_besten_einstellungen(ergebnisordner: Path = ERGEBNISORDNER, **weitere) -> CnnKlassifikator:
+def cnn_mit_besten_einstellungen(ergebnisordner: Path | None = None, **weitere) -> CnnKlassifikator:
     """CNN mit breite, epochen und verschiebung aus der besten Zeile von tuning_cnn.csv (ohne Datei: Standardwerte).
 
     So rechnen die Stufen nach dem Tuning ohne Code-Änderung mit den gewählten Einstellungen weiter.
     """
-    datei = Path(ergebnisordner) / "tuning_cnn.csv"
+    datei = Path(ergebnisordner or cnn_ergebnisordner()) / "tuning_cnn.csv"
     einstellungen = {}
     if datei.exists():
         beste = pd.read_csv(datei).sort_values("accuracy", ascending=False).iloc[0]

@@ -15,10 +15,9 @@ from joblib import Parallel, delayed
 from sklearn.model_selection import ParameterGrid
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix
-from src.cnn import HOECHSTENS_GPU_PROZESSE, CnnKlassifikator, fuer_rauchtest_ausduennen
+from src.cnn import HOECHSTENS_GPU_PROZESSE, CnnKlassifikator, cnn_ergebnisordner, fuer_rauchtest_ausduennen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 from src.ergebnisse import zwischengespeichert
-from src.konstanten import ERGEBNISORDNER
 
 GITTER_CNN = {"breite": [1, 2], "epochen": [30, 60], "verschiebung": [3, 10]}   # aus dem Probelauf
 
@@ -54,7 +53,7 @@ def main() -> None:
     runden = fuer_rauchtest_ausduennen(runden)
     print(f"{len(runden)} Runden, {runden['driver'].nunique()} Fahrer, Tuning-Rennen {tuning_rennen}, "
           f"prozesse={prozesse}", flush=True)
-    tabelle = zwischengespeichert(ERGEBNISORDNER / "tuning_cnn.csv",
+    tabelle = zwischengespeichert(cnn_ergebnisordner() / "tuning_cnn.csv",
                                   lambda: tuning_rechnen(runden, tuning_rennen, prozesse),
                                   neu_rechnen=argumente.neu_rechnen)
     print(f"\n== cnn ==\n{tabelle.to_string()}", flush=True)
