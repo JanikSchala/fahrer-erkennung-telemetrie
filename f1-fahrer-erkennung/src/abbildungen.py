@@ -24,7 +24,7 @@ def stil_einrichten() -> None:
         colorway=FARBEN, plot_bgcolor="white", paper_bgcolor="white",
         xaxis=achse, yaxis=achse, hovermode="x unified",
         legend=dict(bgcolor="rgba(255,255,255,0.8)"),
-        margin=dict(l=60, r=20, t=60, b=50),
+        margin=dict(l=60, r=20, t=60, b=50), separators=",.",
     ))
     pio.templates.default = "f1"
     pio.renderers.default = "plotly_mimetype+png"

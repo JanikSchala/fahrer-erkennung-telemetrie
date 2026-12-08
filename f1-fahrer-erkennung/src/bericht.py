@@ -80,6 +80,13 @@ def prozent(wert: float, stellen: int = 1) -> str:
     return f"{wert * 100:.{stellen}f}".replace(".", ",") + " %"
 
 
+def spanne(werte, stellen: int = 0) -> str:
+    """Kleinster bis größter Wert als Prozent („7 % bis 15 %“); gerundet gleich nur einer („5 %“)."""
+    werte = [wert for wert in werte if not (isinstance(wert, float) and math.isnan(wert))]
+    unten, oben = prozent(min(werte), stellen), prozent(max(werte), stellen)
+    return unten if unten == oben else f"{unten} bis {oben}"
+
+
 def zahl(wert: float, stellen: int = 0) -> str:
     """34204 → „34.204“, 1.234 mit stellen=2 → „1,23“; NaN → „–“."""
     if wert is None or (isinstance(wert, float) and math.isnan(wert)):

@@ -138,3 +138,10 @@ def test_quelltext_ausschnitt_zeigt_nur_den_eintrag():
     assert zeilen[0].startswith('"lda"')                      # Einzug entfernt
     with pytest.raises(ValueError):
         quelltext(modelle_erzeugen, ausschnitt='"gibt_es_nicht":')
+
+
+def test_spanne_nennt_von_bis_und_fasst_gleiche_grenzen_zusammen():
+    from src.bericht import spanne
+    assert spanne([0.07, 0.15, 0.11]) == "7 % bis 15 %"
+    assert spanne([0.051, 0.049]) == "5 %"
+    assert spanne([0.195, 0.204], stellen=1) == "19,5 % bis 20,4 %"
