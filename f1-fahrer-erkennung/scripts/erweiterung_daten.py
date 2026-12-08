@@ -5,9 +5,14 @@ Teile (Aufruf: python -m scripts.erweiterung_daten <teil> ... [--prozesse 9]):
   era_c   Stufe C nur auf 2018 bis 2021 (Wechsel innerhalb der Ära)
   cross   Training Saison Y, Test Saison Y+1 für 2018 bis 2025 (Bruch im Reglement 2021 -> 2022)
   quali   Training auf Rennrunden 2022 bis 2025, Test auf Qualifying-Runden derselben Wochenenden
-Ergebnisse: results/explore_ext_<teil>.csv
+  more_b  Stufe B 2022 bis 2025 (LORO und Saisontest 2025, dieselben Testrunden wie Notebook 04), das Training
+          jeder Aufteilung zusätzlich mit allen Runden 2018 bis 2021 derselben Fahrer; Modelle über --modelle
+          (Standard logreg_l2 lda logreg_l1 forest; cnn auf der GPU, höchstens 3 Prozesse)
+Ergebnisse: results/explore_ext_<teil>.csv, für more_b je Split und Modell results/explore_ext_more_b_<split>_<modell>.csv
+und die Vorhersagen je Testrunde results/explore_ext_more_b_pred_<split>_<modell>.csv (fertige werden übersprungen).
 """
 import argparse
+import time
 import warnings
 
 import numpy as np
@@ -16,6 +21,7 @@ from sklearn.model_selection import GroupKFold
 
 from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merkmalsmatrix
 from src.bewertung import ueber_aufteilungen_bewerten
+from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_ergebnisordner, cnn_mit_besten_einstellungen, fuer_rauchtest_ausduennen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
 from src.konstanten import DATENORDNER, ERGEBNISORDNER
 from src.modelle import modelle_erzeugen
@@ -112,19 +118,59 @@ def qualifying(prozesse):
     return pd.DataFrame(zeilen)
 
 
+MODELLE_MEHR_TRAINING = ("logreg_l2", "lda", "logreg_l1", "forest")
+
+
+def mehr_training(prozesse, modellnamen=MODELLE_MEHR_TRAINING):
+    """Stufe B 2022 bis 2025 mit den Runden 2018 bis 2021 derselben Fahrer als zusätzlichem Training."""
+    runden = aufbereiten(merkmale_laden())
+    aeltere_runden = aufbereiten(merkmale_laden(ORDNER_2018_BIS_2021))     # Rennmittel je Rennen, je Ära für sich
+    tuning_rennen = tuning_rennen_waehlen(runden[runden["driver"].isin(geeignete_fahrer(runden))])
+    runden, aeltere_runden = fuer_rauchtest_ausduennen(runden), fuer_rauchtest_ausduennen(aeltere_runden)   # nur mit CNN_RAUCHTEST=1
+    fahrer = set(geeignete_fahrer(runden))
+    print(f"{len(runden)} Runden 2022 bis 2025, dazu {aeltere_runden['driver'].isin(fahrer).sum()} Runden 2018 bis 2021 "
+          f"von {aeltere_runden.loc[aeltere_runden['driver'].isin(fahrer), 'driver'].nunique()} der {len(fahrer)} Fahrer",
+          flush=True)
+    klassische_modelle = modelle_erzeugen()
+    for name in modellnamen:
+        ist_cnn = name == "cnn"
+        modell = cnn_mit_besten_einstellungen() if ist_cnn else klassische_modelle[name]
+        ordner = cnn_ergebnisordner()                  # results/, im Rauchtest results/rauchtest
+        ordner.mkdir(parents=True, exist_ok=True)
+        for split in ("loro", "season"):
+            pfad = ordner / f"explore_ext_more_b_{split}_{name}.csv"
+            if pfad.exists():
+                print(f"  {split}/{name}: vorhanden", flush=True)
+                continue
+            startzeit = time.perf_counter()
+            ergebnis = stufe_b_rechnen(runden, {name: modell}, split, nie_testen=tuning_rennen,
+                                       prozesse=min(prozesse, HOECHSTENS_GPU_PROZESSE) if ist_cnn else prozesse,
+                                       zusatz_training=aeltere_runden)[name]
+            ergebnis.vorhersagen.to_csv(ordner / f"explore_ext_more_b_pred_{split}_{name}.csv", index=False)
+            tabelle = ergebnistabelle({name: ergebnis}).assign(tag=f"more_b_{split}", seconds=time.perf_counter() - startzeit)
+            tabelle.to_csv(pfad, index=False)
+            print(f"  {split}/{name}: Fahrer {ergebnis.genauigkeit:.3f}, Team {ergebnis.team_genauigkeit:.3f}, "
+                  f"im Team {ergebnis.genauigkeit_im_team:.3f}, {tabelle['seconds'].iloc[0]:.0f} s", flush=True)
+
+
 # Die Namen der Teile stehen in den Dateinamen der Ergebnisse und bleiben deshalb englisch.
-TEILE = {"era_b": aera_stufe_b, "era_c": aera_stufe_c, "cross": saison_zu_saison, "quali": qualifying}
+TEILE = {"era_b": aera_stufe_b, "era_c": aera_stufe_c, "cross": saison_zu_saison, "quali": qualifying,
+         "more_b": mehr_training}
 
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("teile", nargs="*", default=list(TEILE))
+    parser.add_argument("teile", nargs="*", default=["era_b", "era_c", "cross", "quali"])   # more_b nur ausdrücklich
     parser.add_argument("--prozesse", type=int, default=9)
+    parser.add_argument("--modelle", nargs="+", default=list(MODELLE_MEHR_TRAINING), help="nur für more_b")
     argumente = parser.parse_args()
     prozesse = max(1, min(argumente.prozesse, HOECHSTENS_PROZESSE))
     warnings.filterwarnings("ignore")
     for teil in argumente.teile:
         print(f"\n== {teil} ==", flush=True)
+        if teil == "more_b":                           # schreibt je Split und Modell eigene Dateien
+            mehr_training(prozesse, argumente.modelle)
+            continue
         TEILE[teil](prozesse).to_csv(ERGEBNISORDNER / f"explore_ext_{teil}.csv", index=False)
 
 

@@ -84,12 +84,22 @@ def _genauigkeit_im_team(vorhersagen: pd.DataFrame) -> float:
 def stufe_b_rechnen(runden: pd.DataFrame, modelle: dict[str, BaseEstimator], aufteilung: Aufteilungsart,
                     merkmalsart: Merkmalsart = "telemetry", mindestrunden: int = MINDESTRUNDEN_JE_FAHRER,
                     kanaele: tuple[str, ...] | None = None, nie_testen: Iterable[str] = (),
-                    prozesse: int = 1) -> dict[str, ErgebnisStufeB]:
-    """Alle Modelle auf den geeigneten Fahrern bewerten. merkmalsart="nuisance" nutzt nur die Kontrollmerkmale."""
+                    prozesse: int = 1, zusatz_training: pd.DataFrame | None = None) -> dict[str, ErgebnisStufeB]:
+    """Alle Modelle auf den geeigneten Fahrern bewerten. merkmalsart="nuisance" nutzt nur die Kontrollmerkmale.
+
+    zusatz_training: weitere Runden (z. B. Saisons 2018 bis 2021), die nur ins Training jeder Aufteilung kommen,
+    nie in den Test; nur Runden der geeigneten Fahrer. Aufteilungen und Teamzuordnung bleiben wie ohne Zusatz.
+    """
     runden = runden[runden["driver"].isin(geeignete_fahrer(runden, mindestrunden))].reset_index(drop=True)
-    merkmale = merkmalsmatrix(runden, kanaele) if merkmalsart == "telemetry" else kontrollmatrix(runden)
-    fahrer = runden["driver"].to_numpy()
     aufteilungen = list(aufteilungen_stufe_b(runden, aufteilung, nie_testen))
+    alle_runden = runden
+    if zusatz_training is not None:
+        zusatz = zusatz_training[zusatz_training["driver"].isin(set(runden["driver"]))]
+        zusatzzeilen = np.arange(len(runden), len(runden) + len(zusatz))
+        alle_runden = pd.concat([runden, zusatz], ignore_index=True)
+        aufteilungen = [(np.concatenate([training, zusatzzeilen]), test) for training, test in aufteilungen]
+    merkmale = merkmalsmatrix(alle_runden, kanaele) if merkmalsart == "telemetry" else kontrollmatrix(alle_runden)
+    fahrer = alle_runden["driver"].to_numpy()
     team_im_rennen = runden.groupby(["race_id", "driver"])["team"].first().to_dict()
     haeufigstes_team = runden.groupby("driver")["team"].agg(lambda teams: teams.mode().iloc[0]).to_dict()
     teamkollegen = runden.groupby(["race_id", "team"])["driver"].agg(lambda namen: sorted(set(namen))).to_dict()

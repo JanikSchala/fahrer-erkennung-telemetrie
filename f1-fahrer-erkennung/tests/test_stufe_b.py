@@ -134,3 +134,48 @@ def test_wahl_im_team_zaehlt_nur_teams_mit_zwei_fahrern():
     zwei_fahrer = vorhersagen.groupby(["race_id", "team"])["driver"].transform("nunique") >= 2
     assert ergebnis.genauigkeit_im_team == pytest.approx(
         (vorhersagen.loc[zwei_fahrer, "pred_in_team"] == vorhersagen.loc[zwei_fahrer, "driver"]).mean())
+
+
+TRAININGSGROESSEN = []
+
+
+class _ZaehlendeLda(__import__("sklearn.discriminant_analysis", fromlist=["x"]).LinearDiscriminantAnalysis):
+    """LDA, die sich merkt, mit wie vielen Runden sie trainiert wurde."""
+
+    def fit(self, X, y):
+        TRAININGSGROESSEN.append((len(X), set(y)))
+        return super().fit(X, y)
+
+
+def _zusatzrunden():
+    """Künstliche ältere Saisons: andere Rennen (2018 bis 2019), dazu ein Fahrer, den es 2022 bis 2025 nicht gibt."""
+    alt = rennmittel_abziehen(kuenstliche_runden(fahrersignal=2.0, startwert=7))
+    alt = alt.assign(year=alt["year"] - 4, race_id=(alt["year"] - 4).astype(str) + alt["race_id"].str[4:])
+    alt.loc[alt.index[:30], "driver"] = "ZZZ"
+    return alt
+
+
+def test_zusatz_training_aendert_die_testrunden_nicht_und_vergroessert_das_training():
+    runden = rennmittel_abziehen(kuenstliche_runden(fahrersignal=2.0))
+    zusatz = _zusatzrunden()
+    TRAININGSGROESSEN.clear()
+    ohne = stufe_b_rechnen(runden, {"lda": _ZaehlendeLda()}, "loro", mindestrunden=10)["lda"]
+    groessen_ohne = list(TRAININGSGROESSEN)
+    TRAININGSGROESSEN.clear()
+    mit = stufe_b_rechnen(runden, {"lda": _ZaehlendeLda()}, "loro", mindestrunden=10, zusatz_training=zusatz)["lda"]
+    zusatz_geeignet = int((zusatz["driver"] != "ZZZ").sum())
+    assert [g for g, _ in TRAININGSGROESSEN] == [g + zusatz_geeignet for g, _ in groessen_ohne]
+    assert all("ZZZ" not in fahrer for _, fahrer in TRAININGSGROESSEN)          # fremde Fahrer bleiben draußen
+    spalten = ["race_id", "year", "team", "driver"]
+    assert mit.vorhersagen[spalten].equals(ohne.vorhersagen[spalten])             # dieselben Testrunden
+    assert not mit.vorhersagen["race_id"].str.startswith(("2018", "2019")).any()
+    assert mit.anzahl_fahrer == ohne.anzahl_fahrer
+
+
+def test_zusatz_training_im_saisontest():
+    runden = rennmittel_abziehen(kuenstliche_runden(anzahl_rennen=12, fahrersignal=2.0))
+    ohne = stufe_b_rechnen(runden, {"lda": modelle_erzeugen()["lda"]}, "season", mindestrunden=10)["lda"]
+    mit = stufe_b_rechnen(runden, {"lda": modelle_erzeugen()["lda"]}, "season", mindestrunden=10,
+                          zusatz_training=_zusatzrunden())["lda"]
+    assert len(mit.vorhersagen) == len(ohne.vorhersagen) > 0
+    assert set(mit.vorhersagen["year"]) == {2025}

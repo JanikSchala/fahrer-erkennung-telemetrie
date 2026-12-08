@@ -27,7 +27,8 @@ DATEINAMEN_JE_SKRIPT = {
     "rechne_tuning_cnn.py": ['"tuning_cnn.csv"'],
     "rechne_cnn_pruefungen.py": ['"cnn_pruefungen.csv"', '"cnn_saliency.csv"'],
     "erweiterung_verkehr.py": ['"explore_traffic.csv"', '"traffic"'],
-    "erweiterung_daten.py": ['f"explore_ext_{', '"era_b"', '"era_c"', '"cross"', '"quali"',
+    "erweiterung_daten.py": ['f"explore_ext_{', '"era_b"', '"era_c"', '"cross"', '"quali"', '"more_b"',
+                             'f"explore_ext_more_b_{', 'f"explore_ext_more_b_pred_{', '"--modelle"',
                              '"features_2018_2021"', '"features_quali"'],
 }
 
