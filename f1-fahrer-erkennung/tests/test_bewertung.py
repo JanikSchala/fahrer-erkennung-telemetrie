@@ -84,3 +84,13 @@ def test_gleichstand_wird_per_los_entschieden_und_kleine_gruppen_fallen_heraus()
     assert genauigkeit_mit_mehrheit(vorhersagen, 2, wiederholungen=4000) == pytest.approx(0.5, abs=0.03)
     assert genauigkeit_mit_mehrheit(vorhersagen, 2, wiederholungen=50) == genauigkeit_mit_mehrheit(
         vorhersagen, 2, wiederholungen=50)                                    # fester Startwert
+
+
+def test_mehrheit_ohne_gruppe_mit_genug_runden_ist_nan():
+    """Im Probelauf bleibt nur jede 5. Runde; reicht keine Gruppe für k Stimmen, kommt NaN statt eines Fehlers."""
+    import math
+    import pandas as pd
+    from src.bewertung import genauigkeit_mit_mehrheit
+    vorhersagen = pd.DataFrame({"race_id": ["2022-01"] * 3, "driver": ["AAA"] * 3, "pred": ["AAA", "BBB", "AAA"]})
+    assert math.isnan(genauigkeit_mit_mehrheit(vorhersagen, 5))
+    assert genauigkeit_mit_mehrheit(vorhersagen, 3) in (0.0, 1.0)

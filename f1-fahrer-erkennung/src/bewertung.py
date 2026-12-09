@@ -119,4 +119,4 @@ def genauigkeit_mit_mehrheit(vorhersagen: pd.DataFrame, runden_je_abstimmung: in
         # Zufallszahl unter 1 entscheidet nur bei Gleichstand
         gewinner = kuerzel[np.argmax(stimmen + zufall.random(stimmen.shape), axis=1)]
         treffer.append(gewinner == wahrer_fahrer)
-    return float(np.mean(np.concatenate(treffer)))
+    return float(np.mean(np.concatenate(treffer))) if treffer else float("nan")      # keine Gruppe mit genug Runden
