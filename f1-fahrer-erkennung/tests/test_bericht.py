@@ -72,6 +72,27 @@ def test_abbildungen_werden_je_kapitel_gezaehlt(monkeypatch):
     assert gespeichert == ["bericht_02_01_runde", "bericht_02_02_umfang", "bericht_02_01_runde", "bericht_03_01_regel"]
 
 
+def test_fehlendes_chrome_bricht_den_bericht_nicht_ab(monkeypatch, capsys):
+    """Auf dem Server fehlt Chrome (Kaleido): Der PNG-Export und der png-Renderer scheitern. Der Bericht meldet das
+    einmal, zeigt die Abbildungen interaktiv weiter und rechnet zu Ende."""
+    import plotly.io as pio
+    import src.bericht as bericht
+
+    def ohne_chrome(abbildung, name):
+        raise RuntimeError("Kaleido requires Google Chrome to be installed.")
+
+    gezeigt = []
+    monkeypatch.setattr(bericht, "speichern", ohne_chrome)
+    monkeypatch.setattr(go.Figure, "show", lambda self, *a, **k: gezeigt.append(pio.renderers.default))
+    monkeypatch.setattr(pio.renderers, "default", "plotly_mimetype+png")
+    monkeypatch.setitem(bericht._zustand, "ohne_png", False)
+    bericht.kapitel(2)
+    assert bericht.abbildung_zeigen(go.Figure(), "runde", "Eine Runde") == "Abbildung 2.1"
+    assert bericht.abbildung_zeigen(go.Figure(), "umfang", "Umfang") == "Abbildung 2.2"
+    assert gezeigt == ["plotly_mimetype", "plotly_mimetype"]
+    assert capsys.readouterr().out.count("Chrome") == 1
+
+
 def test_abbildung_ohne_kapitel_ist_ein_fehler(monkeypatch):
     import src.bericht as bericht
     monkeypatch.setattr(bericht, "_zustand", {"kapitel": None, "nummern": {}})

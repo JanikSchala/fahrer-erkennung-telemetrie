@@ -6,6 +6,7 @@ import math
 
 import pandas as pd
 import plotly.graph_objects as go
+import plotly.io as pio
 from IPython.display import Markdown
 
 from src.abbildungen import speichern
@@ -30,7 +31,13 @@ def abbildung_zeigen(abbildung: go.Figure, name: str, titel: str) -> str:
     nummer = nummern.setdefault(name, len(nummern) + 1)
     marke = f"Abbildung {_zustand['kapitel']}.{nummer}"
     abbildung.update_layout(title=f"{marke}: {titel}")
-    speichern(abbildung, f"bericht_{_zustand['kapitel']:02d}_{nummer:02d}_{name}")
+    try:
+        speichern(abbildung, f"bericht_{_zustand['kapitel']:02d}_{nummer:02d}_{name}")
+    except RuntimeError:                                  # kein Chrome für Kaleido (z. B. auf dem Server)
+        if not _zustand.get("ohne_png"):
+            print("Hinweis: Chrome fehlt, die Abbildungen werden nicht als PNG gespeichert und nur interaktiv gezeigt.")
+        _zustand["ohne_png"] = True
+        pio.renderers.default = "plotly_mimetype"
     abbildung.show()
     return marke
 

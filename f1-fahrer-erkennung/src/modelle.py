@@ -14,7 +14,7 @@ from src.konstanten import ZUFALLSSTARTWERT
 
 
 def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1,
-                     mit_cnn: bool = False) -> dict[str, BaseEstimator]:
+                     mit_cnn: bool = False, mit_lstm: bool = False) -> dict[str, BaseEstimator]:
     """Frische, noch nicht trainierte Modelle mit den Einstellungen aus dem Tuning.
 
     Die Werte stammen aus results/tuning_*.csv (12 Tuning-Rennen); ein Test in den Tuning-Tests
@@ -24,7 +24,8 @@ def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1
     L2-Regression eine PCA. Die L1-Regression wählt selbst Merkmale aus und bekommt alle. Bäume brauchen
     weder Skalierung noch PCA. prozesse gilt nur für den Random Forest; auf dem Server klein halten.
     Die Schlüssel des Wörterbuchs (logreg_l2 …) stehen auch in den Namen der Ergebnisdateien.
-    mit_cnn=True legt zusätzlich das 1D-CNN an (src/cnn.py; trainieren braucht torch).
+    mit_cnn=True legt zusätzlich das 1D-CNN an (src/cnn.py), mit_lstm=True ein bidirektionales LSTM (src/lstm.py);
+    trainieren braucht torch.
     """
     modelle = {
         "logreg_l2": make_pipeline(StandardScaler(), PCA(0.99, random_state=zufallsstartwert),
@@ -43,6 +44,9 @@ def modelle_erzeugen(zufallsstartwert: int = ZUFALLSSTARTWERT, prozesse: int = 1
     if mit_cnn:
         from src.cnn import CnnKlassifikator
         modelle["cnn"] = CnnKlassifikator(startwert=zufallsstartwert)
+    if mit_lstm:
+        from src.lstm import LstmKlassifikator
+        modelle["lstm"] = LstmKlassifikator(startwert=zufallsstartwert)
     return modelle
 
 

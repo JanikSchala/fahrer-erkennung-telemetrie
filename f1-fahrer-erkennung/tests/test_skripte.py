@@ -321,3 +321,30 @@ def test_saison_zu_saison_nutzt_im_probelauf_die_kleinere_rundenschwelle(monkeyp
     assert list(fahrer_mit_genug_runden(fahrer)) == ["CCC"]
     monkeypatch.setenv("F1_PROBELAUF", "1")
     assert set(fahrer_mit_genug_runden(fahrer)) == {"AAA", "CCC"}
+
+
+def test_lstm_laufen_schreibt_tuning_und_stufe_b_und_ueberspringt_fertiges(tmp_path, monkeypatch):
+    """Das LSTM-Skript tunt auf den Tuning-Rennen, rechnet dann Stufe B (LORO, Saisontest) mit der besten Einstellung."""
+    modul = _skript("rechne_lstm", monkeypatch, tmp_path)
+    tuning = _Zaehler(pd.DataFrame({"versteckt": [32, 64], "epochen": [30, 30], "verschiebung": [10, 10],
+                                    "accuracy": [0.6, 0.8]}))
+    stufe_b = _Zaehler(None)
+    monkeypatch.setattr(modul, "tuning_rechnen", tuning)
+    monkeypatch.setattr(modul, "stufe_b_speichern", stufe_b)
+    modul.lstm_laufen(prozesse=1)
+    modul.lstm_laufen(prozesse=1)
+    assert _dateien(tmp_path) == ["tuning_lstm.csv"] and len(tuning.aufrufe) == 1
+    kennungen = [aufruf[0][0] for aufruf in stufe_b.aufrufe[:2]]
+    assert kennungen == ["loro", "season"]
+    assert stufe_b.aufrufe[0][0][2]["lstm"].versteckt == 64          # die beste Einstellung aus dem Tuning
+    assert stufe_b.aufrufe[0][0][5] == 1                               # Prozesse: wie verlangt
+
+
+def test_lstm_prozesse_sind_auf_drei_gpu_prozesse_begrenzt(tmp_path, monkeypatch):
+    modul = _skript("rechne_lstm", monkeypatch, tmp_path)
+    monkeypatch.setattr(modul, "tuning_rechnen", _Zaehler(pd.DataFrame({"versteckt": [32], "epochen": [30],
+                                                                         "verschiebung": [10], "accuracy": [0.6]})))
+    stufe_b = _Zaehler(None)
+    monkeypatch.setattr(modul, "stufe_b_speichern", stufe_b)
+    modul.lstm_laufen(prozesse=9)
+    assert [aufruf[0][5] for aufruf in stufe_b.aufrufe] == [3, 3]
