@@ -104,3 +104,11 @@ def test_stufe_c_tabellen_liest_alle_modelle_und_teilt_den_rest_auf(tmp_path):
     assert list(ergebnisse["label"]) == ["AAA: Ferrari → McLaren"] * 2
     assert list(rest["model"]) == ["lda", "cnn"]
     assert rest["Auto insgesamt"].iloc[0] == pytest.approx(0.3 + 0 + 0.4)
+
+
+def test_rest_aufteilen_nutzt_im_probelauf_die_kleinere_rundenschwelle(monkeypatch):
+    """Im Probelauf bleibt nur jede 5. Runde; die Schwelle von 100 Runden muss mitschrumpfen (rundenschwelle)."""
+    runden = _wechsel_runden().iloc[::10]                                      # 6 Runden je Fahrer und Rennen
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    zeile = rest_aufteilen(next(_wechselzeile().itertuples()), runden, {"lda": "LDA"})
+    assert zeile["gleicher Motorlieferant"] == pytest.approx(0.4) and zeile["übrige Fahrer"] == pytest.approx(0.2)

@@ -13,7 +13,7 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.tree import DecisionTreeClassifier
 
 from src.aufbereitung import merkmalsmatrix, rasterpunkte_von
-from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT, merkmalsspalten
+from src.konstanten import ERGEBNISORDNER, ZUFALLSSTARTWERT, merkmalsspalten, rundenschwelle
 from src.stufe_a import _duell_aufteilen, stufe_a_zusammenfassen, teamkollegen_paare
 
 MODI_STUFE_A = ("same_race_halves", "loro")
@@ -102,7 +102,7 @@ def rest_aufteilen(wechsel, runden: pd.DataFrame, modellnamen: dict[str, str] = 
     neuer_abschnitt = ((runden["driver"] == wechsel.driver) & (runden["team"] == wechsel.new_team)
                        & (runden["race_id"] >= wechsel.first_new_race))
     runden_je_fahrer = runden.loc[~neuer_abschnitt, "driver"].value_counts()
-    klassen = set(runden_je_fahrer.index[runden_je_fahrer >= 100])        # Fahrer im Training dieses Wechsels
+    klassen = set(runden_je_fahrer.index[runden_je_fahrer >= rundenschwelle(100)])        # Fahrer im Training dieses Wechsels
     benannt = {wechsel.driver} | set(str(wechsel.new_team_drivers).split()) | set(str(wechsel.old_team_mates).split())
     uebrige = klassen - benannt
     fruehere = set(runden.loc[runden["team"] == wechsel.new_team, "driver"]) & uebrige

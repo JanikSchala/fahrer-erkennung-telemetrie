@@ -91,6 +91,33 @@ def test_aussage_bricht_ab_ausser_im_probelauf(monkeypatch, capsys):
     assert "Probelauf: nicht geprüft: CNN vorn" in capsys.readouterr().out
 
 
+def test_aussage_sammelt_im_modus_neu_und_bricht_erst_am_ende_ab(monkeypatch, capsys):
+    """Im Modus neu soll eine gekippte Aussage den langen Lauf nicht mitten in den Rechnungen beenden: melden,
+    sammeln, am Ende des Notebooks mit allen Meldungen abbrechen."""
+    import src.bericht as bericht
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    monkeypatch.setattr(bericht, "_aussagen", {"sammeln": False, "geprueft": 0, "gekippt": []})
+    bericht.aussagen_sammeln(True)
+    bericht.aussage(False, "CNN vorn")
+    bericht.aussage(True, "stimmt")
+    bericht.aussage(False, "Team höher")
+    assert "Aussage gekippt: CNN vorn" in capsys.readouterr().out
+    with pytest.raises(AssertionError, match="CNN vorn.*Team höher"):
+        bericht.aussagen_abschliessen()
+
+
+def test_aussagen_abschliessen_meldet_die_zahl_der_geprueften(monkeypatch, capsys):
+    import src.bericht as bericht
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    monkeypatch.delenv("CNN_RAUCHTEST", raising=False)
+    monkeypatch.setattr(bericht, "_aussagen", {"sammeln": False, "geprueft": 0, "gekippt": []})
+    bericht.aussage(True, "a")
+    bericht.aussage(True, "b")
+    bericht.aussagen_abschliessen()
+    assert "Alle 2 geprüften Aussagen" in capsys.readouterr().out
+
+
 def test_ergebnis_liest_und_nennt_fehlende_datei_und_skript(tmp_path, monkeypatch):
     import src.bericht as bericht
     monkeypatch.setattr(bericht, "ERGEBNISORDNER", tmp_path)

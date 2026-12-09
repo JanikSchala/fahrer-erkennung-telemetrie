@@ -311,3 +311,13 @@ def test_main_reicht_argumente_weiter(monkeypatch, skript, argumente, funktion, 
     monkeypatch.setattr(sys, "argv", [skript, *argumente])
     modul.main()
     assert aufrufe == erwartet
+
+
+def test_saison_zu_saison_nutzt_im_probelauf_die_kleinere_rundenschwelle(monkeypatch):
+    import numpy as np
+    from scripts.erweiterung_daten import fahrer_mit_genug_runden
+    fahrer = np.array(["AAA"] * 30 + ["BBB"] * 10 + ["CCC"] * 120)
+    monkeypatch.delenv("F1_PROBELAUF", raising=False)
+    assert list(fahrer_mit_genug_runden(fahrer)) == ["CCC"]
+    monkeypatch.setenv("F1_PROBELAUF", "1")
+    assert set(fahrer_mit_genug_runden(fahrer)) == {"AAA", "CCC"}

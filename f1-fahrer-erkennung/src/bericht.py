@@ -35,15 +35,40 @@ def abbildung_zeigen(abbildung: go.Figure, name: str, titel: str) -> str:
     return marke
 
 
+_aussagen = {"sammeln": False, "geprueft": 0, "gekippt": []}
+
+
+def aussagen_sammeln(an: bool) -> None:
+    """Im Modus neu: gekippte Aussagen nur melden und sammeln, damit der lange Lauf alle Rechnungen beendet;
+    aussagen_abschliessen() bricht am Ende mit allen Meldungen ab."""
+    _aussagen["sammeln"] = an
+
+
 def aussage(bedingung: bool, meldung: str) -> None:
     """Prüft eine Aussage des Textes an den Ergebnissen. Stimmt sie nicht, bricht das Notebook ab; im Probelauf
-    (ausgedünnte Daten, Zahlen ohne Bedeutung) wird es nur gemeldet."""
+    (ausgedünnte Daten, Zahlen ohne Bedeutung) wird es nur gemeldet, im Modus neu gemeldet und gesammelt."""
+    _aussagen["geprueft"] += 1
     if bedingung:
         return
     if probelauf():
         print(f"Probelauf: nicht geprüft: {meldung}")
         return
+    if _aussagen["sammeln"]:
+        print(f"Aussage gekippt: {meldung}")
+        _aussagen["gekippt"].append(meldung)
+        return
     raise AssertionError(meldung)
+
+
+def aussagen_abschliessen() -> None:
+    """Letzte Zelle des Berichts: bricht ab, wenn im Modus neu Aussagen gekippt sind; sonst eine Zeile Bilanz."""
+    if _aussagen["gekippt"]:
+        raise AssertionError(f"{len(_aussagen['gekippt'])} Aussagen des Textes stimmen nicht mehr mit den neuen "
+                             f"Ergebnissen: " + "; ".join(_aussagen["gekippt"]))
+    if probelauf():
+        print(f"Probelauf: {_aussagen['geprueft']} Aussagen durchlaufen (Zahlen ohne Bedeutung).")
+    else:
+        print(f"Alle {_aussagen['geprueft']} geprüften Aussagen des Textes stimmen mit den Ergebnissen überein.")
 
 
 def ergebnis(datei: str) -> pd.DataFrame:

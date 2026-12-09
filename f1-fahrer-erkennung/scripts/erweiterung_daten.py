@@ -24,7 +24,7 @@ from src.aufbereitung import aufbereiten, geeignete_fahrer, merkmale_laden, merk
 from src.bewertung import ueber_aufteilungen_bewerten
 from src.cnn import HOECHSTENS_GPU_PROZESSE, cnn_mit_besten_einstellungen
 from src.einstellungen_waehlen import tuning_rennen_waehlen
-from src.konstanten import DATENORDNER, ERGEBNISORDNER
+from src.konstanten import DATENORDNER, ERGEBNISORDNER, rundenschwelle
 from src.modelle import modelle_erzeugen
 from src.stufe_b import ergebnistabelle, stufe_b_rechnen
 from src.stufe_c import hat_team_gewechselt, stufe_c_rechnen, teamwechsel_finden
@@ -56,6 +56,12 @@ def aera_stufe_c(prozesse):
     return pd.concat(ergebnisse, ignore_index=True)
 
 
+def fahrer_mit_genug_runden(fahrer: np.ndarray, mindestrunden: int = 100) -> pd.Index:
+    """Fahrer mit mindestens `mindestrunden` Runden (im Probelauf ein Fünftel davon)."""
+    rundenzahl = pd.Series(fahrer).value_counts()
+    return rundenzahl[rundenzahl >= rundenschwelle(mindestrunden)].index
+
+
 def saison_zu_saison(prozesse):
     """Training auf einer Saison, Test auf der nächsten, getrennt nach Fahrern mit und ohne Teamwechsel."""
     runden = pd.concat([aufbereiten(merkmale_laden(ORDNER_2018_BIS_2021)), aufbereiten(merkmale_laden())],
@@ -65,8 +71,7 @@ def saison_zu_saison(prozesse):
     zeilen = []
     for jahr in range(2018, 2025):
         im_trainingsjahr = jahre == jahr
-        rundenzahl = pd.Series(fahrer[im_trainingsjahr]).value_counts()
-        genug_runden = rundenzahl[rundenzahl >= 100].index
+        genug_runden = fahrer_mit_genug_runden(fahrer[im_trainingsjahr])
         training = np.flatnonzero(im_trainingsjahr & np.isin(fahrer, genug_runden))
         test = np.flatnonzero((jahre == jahr + 1) & np.isin(fahrer, genug_runden))
         gewechselt = hat_team_gewechselt(runden.iloc[test], runden.iloc[training], jahr + 1)
