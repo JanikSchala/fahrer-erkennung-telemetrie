@@ -42,10 +42,11 @@ Für die schweren Läufe (Stufe B, das 1D-CNN auf einer GPU) gibt es den KIGS-Se
 
 ## Reihenfolge der Notebooks
 
-Die Notebooks in `notebooks/` sind der Bericht und bauen aufeinander auf:
+**Einstieg ist `00_bericht`:** der Bericht zur Abgabe, ein Notebook mit Inhaltsverzeichnis, Kurzfassung, Kapiteln 1 bis 11 und Anhang. Es fasst 01 bis 08 zusammen, zeigt alle Abbildungen nummeriert und prüft die Kernaussagen an den Ergebnissen. Die Detailnotebooks 01 bis 08 bauen aufeinander auf:
 
 | Notebook | Inhalt |
 |---|---|
+| `00_bericht` | Bericht zur Abgabe: alles aus 01 bis 08 in Kapiteln, Rechenzellen für jedes Werkzeug (Modus `neu`) |
 | `01_daten_und_exploration` | Daten, Kanäle, erste Auffälligkeiten |
 | `02_aufbereitung` | Filter, Normierung, Rennmittel, Splits, Rang der Fahrer für die Farben; schreibt `data/prepared.parquet` und `data/fahrer_rang.csv` |
 | `03_stufe_a_teamkollegen` | Stufe A: zwei Teamkollegen, Tuning, 1D-CNN |
@@ -65,6 +66,10 @@ for nb in 0*.ipynb; do ../.venv/bin/jupyter nbconvert --to notebook --execute --
 Das dauert insgesamt wenige Minuten, weil die Notebooks die Modelle nicht selbst trainieren.
 
 ## Neu rechnen
+
+**Über den Bericht:** `00_bericht.ipynb` kennt drei Modi, gesetzt über `BERICHT_MODUS`: `lesen` (Standard, nur `results/` lesen, auf dem Laptop in wenigen Minuten), `neu` (alles neu nach `results/neu/`, auf dem Server, etwa 57 Stunden, fortsetzbar) und `probelauf` (ausgedünnt nach `results/probelauf/`, etwa ein bis zwei Stunden). Befehl und Ablauf stehen im Anhang A des Berichts und in [server.md](server.md), Abschnitt „Bericht auf dem Server rechnen“.
+
+**Einzeln mit den Skripten:**
 
 Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wird auf dem Server (siehe [server.md](server.md)) mit den Skripten in `scripts/`:
 
