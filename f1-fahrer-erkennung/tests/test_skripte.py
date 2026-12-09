@@ -348,3 +348,17 @@ def test_lstm_prozesse_sind_auf_drei_gpu_prozesse_begrenzt(tmp_path, monkeypatch
     monkeypatch.setattr(modul, "stufe_b_speichern", stufe_b)
     modul.lstm_laufen(prozesse=9)
     assert [aufruf[0][5] for aufruf in stufe_b.aufrufe] == [3, 3]
+
+
+def test_minirocket_laufen_schreibt_tuning_und_stufe_b_und_ueberspringt_fertiges(tmp_path, monkeypatch):
+    modul = _skript("rechne_minirocket", monkeypatch, tmp_path)
+    tuning = _Zaehler(pd.DataFrame({"alpha": [10.0, 1000.0], "accuracy": [0.5, 0.7]}))
+    stufe_b = _Zaehler(None)
+    monkeypatch.setattr(modul, "tuning_rechnen", tuning)
+    monkeypatch.setattr(modul, "stufe_b_speichern", stufe_b)
+    modul.minirocket_laufen(prozesse=9)
+    modul.minirocket_laufen(prozesse=9)
+    assert _dateien(tmp_path) == ["tuning_minirocket.csv"] and len(tuning.aufrufe) == 1
+    assert [aufruf[0][0] for aufruf in stufe_b.aufrufe[:2]] == ["loro", "season"]
+    assert stufe_b.aufrufe[0][0][2]["minirocket"].alpha == 1000.0          # die beste Einstellung aus dem Tuning
+    assert stufe_b.aufrufe[0][0][5] == 6                                   # höchstens 6 Prozesse
