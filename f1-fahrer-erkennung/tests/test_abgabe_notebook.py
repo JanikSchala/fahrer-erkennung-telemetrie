@@ -748,3 +748,201 @@ def test_kapitel_4_im_notebook():
     for name in ("tuning_lda", "tuning_forest", "tuning_cnn", "tuning_kontrolle"):
         assert f'zwischenspeichern("{name}"' in gesamt
     assert "beste = " in gesamt and "tuning_tabellen" in gesamt
+
+
+# ---------------------------------------------------------------- Kapitel 6: Stufe B
+
+def _runden_stufe_b(**einstellungen):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    standard = dict(anzahl_rennen=12, fahrersignal=1.0, teamsignal=0.5, runden_je_fahrer=12)
+    return kuenstliche_runden(**{**standard, **einstellungen})
+
+
+def test_zufall_team_und_top3(nb):
+    klassen = np.array(["A", "B", "C", "D"])
+    team_von = {"A": "T1", "B": "T1", "C": "T2", "D": "T2"}
+    assert nb["zufall_team"](np.array(["A", "C"]), klassen, team_von) == 0.5
+    assert nb["zufall_top3"](klassen) == 0.75
+    assert nb["zufall_top3"](np.array(["A", "B"])) == 1.0
+    # ein Team mit drei der vier Klassen: Mittel über die Testrunden
+    assert nb["zufall_team"](np.array(["A", "D"]), klassen, {"A": "T1", "B": "T1", "C": "T1", "D": "T2"}) == (0.75 + 0.25) / 2
+    assert nb["zufall_im_team"](np.array([2, 2, 4])) == (0.5 + 0.5 + 0.25) / 3
+
+
+@pytest.mark.parametrize("aufteilung", ["loro", "saison", "group10"])
+def test_stufe_b_gleich_wie_im_projekt(nb, aufteilung):
+    import src.stufe_b as projekt
+    from src.modelle import modelle_erzeugen as projekt_modelle
+    runden = _runden_stufe_b()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    zusammenfassung, vorhersagen = nb["stufe_b_rechnen"](
+        runden, {"lda": nb["modelle_erzeugen"]()["lda"]}, aufteilung, nie_testen=tuning, mindestrunden=10)
+    fremd = projekt.stufe_b_rechnen(runden, {"lda": projekt_modelle()["lda"]}, {"saison": "season"}.get(aufteilung, aufteilung),
+                                    mindestrunden=10, nie_testen=tuning)["lda"]
+    zeile = zusammenfassung.iloc[0]
+    assert list(zusammenfassung.columns)[:1] == ["model"]
+    for eigen, fremdes in [("accuracy", fremd.genauigkeit), ("team_accuracy", fremd.team_genauigkeit),
+                           ("top3", fremd.top3), ("within_team_accuracy", fremd.genauigkeit_im_team),
+                           ("chance", fremd.zufall), ("n_classes", fremd.anzahl_fahrer),
+                           ("n_skipped", fremd.uebersprungen)]:
+        assert zeile[eigen] == pytest.approx(fremdes), eigen
+    assert zeile["team_chance"] == pytest.approx(0.5) and zeile["top3_chance"] == 3 / 4
+    assert zeile["within_team_chance"] == pytest.approx(0.5)
+    assert set(vorhersagen.columns) >= {"race_id", "driver", "team", "pred", "model"}
+    assert (vorhersagen["model"] == "lda").all() and len(vorhersagen) == len(fremd.vorhersagen)
+    assert not set(vorhersagen["race_id"]) & set(tuning)
+    np.testing.assert_array_equal(vorhersagen["pred"], fremd.vorhersagen["pred"])
+
+
+def test_stufe_b_teamrelativ_kanaele_und_kontrolle_gleich_wie_im_projekt(nb):
+    import src.stufe_b as projekt
+    from src.aufbereitung import teammittel_abziehen
+    from src.modelle import modelle_erzeugen as projekt_modelle
+    runden = _runden_stufe_b()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    lda = {"lda": nb["modelle_erzeugen"]()["lda"]}
+    eigen, _ = nb["stufe_b_rechnen"](runden, lda, "loro", nie_testen=tuning, teamrelativ=True, mindestrunden=10)
+    fremd = projekt.stufe_b_rechnen(teammittel_abziehen(runden).reset_index(drop=True),
+                                    {"lda": projekt_modelle()["lda"]}, "loro", nie_testen=tuning, mindestrunden=10)["lda"]
+    assert eigen["accuracy"].iloc[0] == pytest.approx(fremd.genauigkeit)
+    assert eigen["within_team_accuracy"].iloc[0] == pytest.approx(fremd.genauigkeit_im_team)
+    eigen, _ = nb["stufe_b_rechnen"](runden, lda, "group10", nie_testen=tuning, kanaele=("speed", "throttle"),
+                                     mindestrunden=10)
+    fremd = projekt.stufe_b_rechnen(runden, {"lda": projekt_modelle()["lda"]}, "group10", nie_testen=tuning,
+                                    kanaele=("speed", "throttle"), mindestrunden=10)["lda"]
+    assert eigen["accuracy"].iloc[0] == pytest.approx(fremd.genauigkeit)
+    kontrolle = {"forest": nb["mit_einstellungen"]("forest", {"max_features": 1.0, "min_samples_leaf": 5})}
+    eigen, _ = nb["stufe_b_rechnen"](runden, kontrolle, "loro", nie_testen=tuning, merkmalsart="kontrolle",
+                                     mindestrunden=10)
+    # gewollt anders als im Projekt: Kontrollmatrix nur mit Reifen und Rundennummer (8 Spalten, dort 16 mit Sektorzeiten)
+    assert nb["kontrollmatrix"](runden).shape[1] == 8
+    from src.bewertung import ueber_aufteilungen_bewerten as projekt_bewertung
+    projekt_forest = projekt_modelle()["forest"].set_params(max_features=1.0, min_samples_leaf=5)
+    fremd = projekt_bewertung(projekt_forest, nb["kontrollmatrix"](runden), runden["driver"].to_numpy(),
+                              list(projekt.aufteilungen_stufe_b(runden, "loro", tuning)))
+    assert eigen["accuracy"].iloc[0] == pytest.approx(fremd.genauigkeit)
+
+
+def test_unbekannter_testfahrer_wird_gezaehlt_und_uebersprungen(nb):
+    # Fahrer EEE fährt nur im Rennen 2022-02, ist also in genau diesem Test unbekannt (Review Focus 3)
+    runden = _runden_stufe_b(fahrer_je_team={"T1": ("AAA", "BBB", "EEE"), "T2": ("CCC", "DDD")})
+    runden = runden[(runden["driver"] != "EEE") | (runden["race_id"] == "2022-02")].reset_index(drop=True)
+    rennen_eee = int((runden["driver"] == "EEE").sum())
+    assert rennen_eee > 0
+    lda = {"lda": nb["modelle_erzeugen"]()["lda"]}
+    zusammenfassung, vorhersagen = nb["stufe_b_rechnen"](runden, lda, "loro", mindestrunden=10, mindestsaisons=1)
+    zeile = zusammenfassung.iloc[0]
+    assert zeile["n_skipped"] == rennen_eee
+    assert len(vorhersagen) == len(runden) - rennen_eee and "EEE" not in set(vorhersagen["driver"])
+    # EEE ist im Test unbekannt und zählt nicht als Alternative im Team: immer zwei Kandidaten, Zufall 1/2
+    assert zeile["within_team_chance"] == pytest.approx(0.5)
+    assert 0 <= zeile["within_team_accuracy"] <= 1 and zeile["accuracy"] > 0
+    assert set(vorhersagen["pred_in_team"]) <= {"AAA", "BBB", "CCC", "DDD"}
+    # die Wahrscheinlichkeiten haben eine Spalte je Klasse; die des unbekannten Fahrers bleibt 0
+    fahrer = runden["driver"].to_numpy()
+    rennen = runden["race_id"].to_numpy()
+    aufteilung = [(np.flatnonzero(rennen != "2022-02"), np.flatnonzero(rennen == "2022-02"))]
+    bewertung = nb["ueber_aufteilungen_bewerten"](nb["modelle_erzeugen"]()["lda"], nb["merkmalsmatrix"](runden), fahrer, aufteilung)
+    spalte_eee = list(bewertung.klassen).index("EEE")
+    assert bewertung.uebersprungen == rennen_eee and bewertung.wahrscheinlichkeiten.shape[1] == len(bewertung.klassen)
+    assert (bewertung.wahrscheinlichkeiten[:, spalte_eee] == 0).all()
+    np.testing.assert_allclose(bewertung.wahrscheinlichkeiten.sum(axis=1), 1.0)
+    np.testing.assert_array_equal(bewertung.vorhergesagte_fahrer,
+                                  bewertung.klassen[np.argmax(bewertung.wahrscheinlichkeiten, axis=1)])
+
+
+def test_zufallsteilung_ist_das_leck_und_testet_nie_ein_tuning_rennen(nb):
+    runden = _runden_stufe_b()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    (training, test), = list(nb["aufteilungen_stufe_b"](runden, "zufall", tuning))
+    rennen = runden["race_id"].to_numpy()
+    assert set(rennen[training]) >= set(rennen[test])               # jedes Testrennen steht auch im Training
+    assert not set(rennen[test]) & set(tuning)
+    assert not set(training) & set(test)
+    assert len(test) == pytest.approx(0.2 * (~np.isin(rennen, tuning)).sum(), abs=1)
+    with pytest.raises(AssertionError):
+        nb["pruefe_keine_ueberschneidung"](runden, training, test)
+    erneut, = list(nb["aufteilungen_stufe_b"](runden, "zufall", tuning))
+    np.testing.assert_array_equal(erneut[1], test)                   # fester Startwert
+
+
+def test_stufe_b_lauf_speichert_beides_und_liest_beim_zweiten_mal(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    runden = _runden_stufe_b()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    lda = nb["modelle_erzeugen"]()["lda"]
+    erste = nb["stufe_b_lauf"]("loro", "lda", runden, lda, "loro", nie_testen=tuning, mindestrunden=10)
+    assert (tmp_path / "stufe_b_loro_lda.parquet").exists() and (tmp_path / "stufe_b_loro_lda_vorhersagen.parquet").exists()
+    assert not list(tmp_path.glob("*.tmp"))
+    zusammenfassung, vorhersagen = erste
+    assert zusammenfassung["model"].tolist() == ["lda"]
+    spalten = ["accuracy", "chance", "team_accuracy", "team_chance", "top3", "top3_chance",
+               "within_team_accuracy", "within_team_chance", "n_classes", "n_skipped"]
+    assert list(zusammenfassung.columns)[-len(spalten):] == spalten
+    assert {"race_id", "driver", "team", "pred", "model"} <= set(vorhersagen.columns)
+    # zweiter Aufruf: rechnet nichts, liest (ein Modell, das beim Training abbricht, stört nicht)
+    class Kaputt:
+        def get_params(self, deep=True): raise AssertionError("darf nicht gerechnet werden")
+    zweite = nb["stufe_b_lauf"]("loro", "lda", runden, Kaputt(), "loro", nie_testen=tuning, mindestrunden=10)
+    pd.testing.assert_frame_equal(zweite[0], pd.read_parquet(tmp_path / "stufe_b_loro_lda.parquet"))
+    pd.testing.assert_frame_equal(zweite[1], pd.read_parquet(tmp_path / "stufe_b_loro_lda_vorhersagen.parquet"))
+    pd.testing.assert_frame_equal(zweite[0], zusammenfassung)
+    # die Vorhersagen sind fertig, die Zusammenfassung fehlt (Abbruch dazwischen): beides wird sauber nachgeholt
+    (tmp_path / "stufe_b_loro_lda.parquet").unlink()
+    dritte = nb["stufe_b_lauf"]("loro", "lda", runden, lda, "loro", nie_testen=tuning, mindestrunden=10)
+    pd.testing.assert_frame_equal(dritte[0], zusammenfassung)
+
+
+def test_cnn_in_stufe_b_mit_kanalauswahl_und_ohne_cuda():
+    pytest.importorskip("torch")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    runden = _runden_stufe_b(anzahl_rennen=6, runden_je_fahrer=8, fahrersignal=3.0)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    # die nicht gewählten Kanäle sind Null, das Netz sieht nur die gewählten
+    null = nb["merkmale_mit_kanaelen"](runden, ("speed", "brake"))
+    voll = nb["merkmalsmatrix"](runden)
+    assert null.shape == voll.shape
+    r = nb["RASTERPUNKTE"]
+    np.testing.assert_array_equal(null[:, :r], voll[:, :r])
+    np.testing.assert_array_equal(null[:, 2 * r:3 * r], voll[:, 2 * r:3 * r])
+    assert (null[:, r:2 * r] == 0).all() and (null[:, 3 * r:] == 0).all()
+    cnn = {"cnn": nb["CnnKlassifikator"](breite=1, epochen=1, geraet="cpu", stapelgroesse=16)}
+    zusammenfassung, vorhersagen = nb["stufe_b_rechnen"](runden, cnn, "group10", nie_testen=tuning,
+                                                         kanaele=("speed",), mindestrunden=10)
+    assert zusammenfassung["model"].tolist() == ["cnn"] and len(vorhersagen) > 0
+    assert 0 <= zusammenfassung["accuracy"].iloc[0] <= 1
+
+
+def test_kapitel_6_im_notebook():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    for text in ("## 6. Stufe B", "### 6.1", "### 6.2", "### 6.3", "### 6.4", "### 6.5", "### 6.6", "### 6.7",
+                 "Leakage", "Kontrollmodell"):
+        assert text in markdown
+    gesamt_quelle = "\n".join(z.source for z in zellen)
+    # die beiden Aussagen aus der Review dürfen nicht absolut im Text stehen
+    assert "stärkstes Fahrersignal" not in gesamt_quelle
+    assert "Eine Runde verrät den Fahrer" not in gesamt_quelle
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    ohne_tag = [z.source for z in zellen if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(6\.\d+)"', quelle)]
+    assert nummern == [f"6.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 5
+    gesamt = "\n".join(ohne_tag)
+    for kennung in ("zufall", "loro", "saison", "teamrelativ", "ablation"):
+        assert kennung in gesamt
+    assert "stufe_b_modelle(" in gesamt and "vorhersagen_b_loro" in gesamt and "ergebnis_b" in gesamt
+    assert "zufall_team(" in gesamt and "zufall_top3(" in gesamt
+
+
+def test_prozesse_fuer_cnn_ohne_gpu_ein_prozess(monkeypatch):
+    pytest.importorskip("torch")
+    import torch
+    nb = funktionen_laden()
+    cnn, lda = nb["CnnKlassifikator"](), nb["modelle_erzeugen"]()["lda"]
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    assert nb["prozesse_fuer"](cnn) == 1 and nb["prozesse_fuer"](lda) == nb["PROZESSE"]
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
+    assert nb["prozesse_fuer"](cnn) == nb["GPU_PROZESSE"]
+    assert nb["prozent"](0.449) == "44,9 %" and nb["punkte"](0.05) == "+5,0 Punkte" and nb["punkte"](-0.123) == "-12,3 Punkte"
