@@ -91,3 +91,317 @@ def test_zwischenspeichern_legt_ordner_erst_beim_schreiben_an(tmp_path):
 def test_notebook_importiert_nichts_aus_src():
     quelltext = "\n".join(z.source for z in nbformat.read(NOTEBOOK, as_version=4).cells if z.cell_type == "code")
     assert "from src" not in quelltext and "import src" not in quelltext
+
+
+# ---------------------------------------------------------------- Kapitel 2: Extraktion und Rohdaten
+import numpy as np  # noqa: E402
+
+import src.aufbereitung as aufbereitung_alt  # noqa: E402
+import src.extraktion as extraktion_alt  # noqa: E402
+from tests.test_extraktion import _kuenstliche_tabelle  # noqa: E402
+
+
+def _autodaten(punkte=320, seed=0, mit_drs=True):
+    zufall = np.random.default_rng(seed)
+    daten = pd.DataFrame({
+        "Distance": np.cumsum(zufall.uniform(10, 20, punkte)),
+        "Speed": zufall.uniform(80, 330, punkte),
+        "Throttle": zufall.uniform(0, 100, punkte),
+        "Brake": zufall.random(punkte) > 0.7,
+        "nGear": zufall.integers(1, 9, punkte),
+    })
+    if mit_drs:
+        daten["DRS"] = zufall.choice([0, 1, 8, 10, 12, 14], punkte)
+    return daten
+
+
+def test_rundenmerkmale_wie_src(nb):
+    for seed in range(3):
+        daten = _autodaten(seed=seed)
+        np.testing.assert_array_equal(nb["rundenmerkmale"](daten), extraktion_alt.rundenmerkmale(daten))
+    assert nb["rundenmerkmale"](daten).shape == (1605,)
+    assert nb["rundenmerkmale"](_autodaten(punkte=50)) is None
+    mit_luecke = _autodaten()
+    mit_luecke.loc[7, "Speed"] = np.nan
+    assert nb["rundenmerkmale"](mit_luecke) is None
+    keine_strecke = _autodaten()
+    keine_strecke["Distance"] = 0.0
+    assert nb["rundenmerkmale"](keine_strecke) is None
+
+
+def test_drs_sektorzeiten_und_ausduennen_wie_src(nb):
+    daten = _autodaten()
+    assert nb["anteil_drs_offen"](daten) == extraktion_alt.anteil_drs_offen(daten)
+    assert np.isnan(nb["anteil_drs_offen"](_autodaten(mit_drs=False)))
+    runde = pd.Series({"Sector1Time": pd.Timedelta(seconds=28.5), "Sector2Time": pd.NaT, "Sector3Time": pd.Timedelta(seconds=30),
+                       "SpeedI1": 280.0, "SpeedI2": np.nan, "SpeedFL": 300, "SpeedST": 310.0})
+    erwartet = extraktion_alt.sektorzeiten_und_speedtraps(runde)
+    ist = nb["sektorzeiten_und_speedtraps"](runde)
+    np.testing.assert_array_equal(np.array(ist), np.array(erwartet))
+    assert len(ist) == 7 and ist[0] == 28.5 and np.isnan(ist[1])
+    runden = pd.DataFrame({"lap_number": np.arange(60)[::-1], "x": np.arange(60)})
+    for hoechstens in (22, 10, 100):
+        pd.testing.assert_frame_equal(nb["runden_gleichmaessig_ausduennen"](runden, hoechstens),
+                                      extraktion_alt.runden_gleichmaessig_ausduennen(runden, hoechstens))
+    assert len(nb["runden_gleichmaessig_ausduennen"](runden)) == 22
+
+
+def test_extraktionskonstanten_wie_src(nb):
+    for name in ["MINDEST_MESSPUNKTE", "MINDEST_SAUBERE_RUNDEN_RENNEN", "WARTEZEIT_BEI_ABRUFGRENZE",
+                 "VERSUCHE_BEI_ABRUFGRENZE", "DRS_OFFEN_AB_CODE"]:
+        assert nb[name] == getattr(extraktion_alt, name)
+    import src.konstanten as k
+    assert nb["SCHNELLE_RUNDE_FAKTOR"] == k.SCHNELLE_RUNDE_FAKTOR
+    assert nb["BESCHREIBENDE_SPALTEN"] == k.BESCHREIBENDE_SPALTEN
+
+
+class _RundeSerie(pd.Series):
+    @property
+    def _constructor(self):
+        return _RundeSerie
+
+    @property
+    def _constructor_expanddim(self):
+        return _Runden
+
+    def get_car_data(self):
+        daten = _AUTODATEN[(self["Driver"], int(self["LapNumber"]))]
+        if daten is None:
+            raise RuntimeError("keine Telemetrie")
+        return type("Auto", (), {"add_distance": lambda s: daten})()
+
+
+class _Runden(pd.DataFrame):
+    @property
+    def _constructor(self):
+        return _Runden
+
+    @property
+    def _constructor_sliced(self):
+        return _RundeSerie
+
+    def pick_wo_box(self):
+        return self
+
+    def pick_track_status(self, status):
+        return self
+
+    def pick_quicklaps(self, faktor):
+        return self
+
+
+_AUTODATEN: dict = {}
+
+
+def _attrappen_sitzung(monkeypatch, runden_je_fahrer=30, kaputte_runde=(("BBB", 3), ("BBB", 5))):
+    """Eine künstliche FastF1-Sitzung mit zwei Fahrern; eine Runde ohne Telemetrie, eine mit zu wenig Messpunkten."""
+    _AUTODATEN.clear()
+    zeilen = []
+    for nummer, fahrer in enumerate(("AAA", "BBB")):
+        for runde in range(1, runden_je_fahrer + 1):
+            zeilen.append(dict(Driver=fahrer, LapNumber=float(runde), LapTime=pd.Timedelta(seconds=90 + runde * 0.1),
+                               Compound="SOFT", TyreLife=float(runde), Stint=1.0,
+                               Sector1Time=pd.Timedelta(seconds=28), Sector2Time=pd.Timedelta(seconds=32),
+                               Sector3Time=pd.NaT, SpeedI1=250.0, SpeedI2=270.0, SpeedFL=290.0, SpeedST=np.nan))
+            _AUTODATEN[(fahrer, runde)] = _autodaten(seed=100 * nummer + runde)
+    _AUTODATEN[kaputte_runde[0]] = None
+    _AUTODATEN[kaputte_runde[1]] = _autodaten(punkte=40)
+
+    class Sitzung:
+        laps = _Runden(zeilen)
+        results = pd.DataFrame({"Abbreviation": ["AAA", "BBB"], "TeamName": ["Ferrari", "Alfa Romeo"]})
+        event = {"EventName": "Testrennen"}
+
+        def load(self, **schluesselwoerter):
+            assert schluesselwoerter["telemetry"] is True
+
+    import fastf1
+    monkeypatch.setattr(fastf1, "get_session", lambda jahr, nummer, sitzung: Sitzung())
+
+
+def test_sitzung_extrahieren_wie_src(nb, monkeypatch):
+    _attrappen_sitzung(monkeypatch)
+    erwartet = extraktion_alt.sitzung_extrahieren(2024, 5, mindest_saubere_runden=10)
+    ist = nb["sitzung_extrahieren"](2024, 5, mindest_saubere_runden=10)
+    assert len(ist) == 2 * 22 - 2 and list(ist.columns) == list(erwartet.columns)
+    pd.testing.assert_frame_equal(ist, erwartet)
+    assert ist["team"].tolist()[0] == "Ferrari" and ist["race_id"].iat[0] == "2024-05"
+    assert {3, 5}.isdisjoint(ist.loc[ist["driver"] == "BBB", "lap_number"])   # Runden ohne brauchbare Telemetrie fehlen
+    assert {3, 5} <= set(ist.loc[ist["driver"] == "AAA", "lap_number"])
+    # zu wenige saubere Runden: leere Tabelle mit denselben Spalten
+    leer = nb["sitzung_extrahieren"](2024, 5)
+    assert len(leer) == 0 and list(leer.columns) == list(erwartet.columns)
+    pd.testing.assert_frame_equal(leer, extraktion_alt.sitzung_extrahieren(2024, 5))
+
+
+def test_rennen_des_jahres_wie_src(nb, monkeypatch):
+    import fastf1
+    kalender = pd.DataFrame({"RoundNumber": [1, 2, 3], "EventName": ["A", "B", "C"],
+                             "EventDate": ["2022-03-20", "2022-03-27", "2200-01-01"]})
+    monkeypatch.setattr(fastf1, "get_event_schedule", lambda jahr, include_testing: kalender)
+    assert nb["rennen_des_jahres"](2022) == extraktion_alt.rennen_des_jahres(2022) == [(1, "A"), (2, "B")]
+
+
+def _lauf(nb_namensraum, tmp_path, kalender, sitzung, **schluesselwoerter):
+    nb_namensraum["rennen_des_jahres"] = kalender
+    nb_namensraum["sitzung_extrahieren"] = sitzung
+    return nb_namensraum["alle_rennen_extrahieren"](**schluesselwoerter)
+
+
+def test_extraktion_ueberspringt_vorhandene_und_protokolliert_kaputte(tmp_path):   # Review Focus 4
+    nb = funktionen_laden()
+    (tmp_path / "2022_01.parquet").write_bytes(b"x")
+    geladen = []
+
+    def sitzung(jahr, rennnummer):
+        geladen.append((jahr, rennnummer))
+        if rennnummer == 2:
+            raise RuntimeError("DataNotLoadedError: halbe Telemetrie")
+        return _kuenstliche_tabelle(jahr, rennnummer)
+
+    protokoll = _lauf(nb, tmp_path, lambda jahr: [(1, "A"), (2, "B"), (3, "C")], sitzung,
+                      jahre=[2022], zielordner=tmp_path, zwischenspeicher=tmp_path / "c")
+    assert geladen == [(2022, 2), (2022, 3)]
+    assert protokoll.set_index("round").loc[2, "status"] != "ok"
+    assert protokoll["status"].tolist() == ["skipped_exists", "error", "ok"]
+    assert "DataNotLoadedError" in protokoll.set_index("round").loc[2, "message"]
+    assert (tmp_path / "2022_03.parquet").exists() and not (tmp_path / "2022_02.parquet").exists()
+    assert (tmp_path / "2022_01.parquet").read_bytes() == b"x"
+
+
+def test_extraktion_protokoll_wie_src_fuer_leere_fehler_und_abrufgrenze(tmp_path):
+    from fastf1.exceptions import RateLimitExceededError
+    aufrufe = {"neu": [], "alt": []}
+
+    def sitzung_fuer(art):
+        def sitzung(jahr, rennnummer):
+            aufrufe[art].append(rennnummer)
+            if rennnummer == 2:
+                return pd.DataFrame()                       # leeres Rennen
+            if rennnummer == 3:
+                raise RuntimeError("kaputt")
+            if rennnummer == 4 and aufrufe[art].count(4) < 3:
+                raise RateLimitExceededError("any API: 500 calls/h")
+            return _kuenstliche_tabelle(jahr, rennnummer)
+        return sitzung
+
+    def kalender(jahr):
+        if jahr == 2023:
+            raise RuntimeError("Schedule kaputt")
+        return [(1, "A"), (2, "B"), (3, "C"), (4, "D")]
+
+    nb = funktionen_laden()
+    nb["WARTEZEIT_BEI_ABRUFGRENZE"] = 0
+    ist = _lauf(nb, tmp_path, kalender, sitzung_fuer("neu"), jahre=[2023, 2024],
+                zielordner=tmp_path / "neu", zwischenspeicher=tmp_path / "c1")
+    saved = (extraktion_alt.rennen_des_jahres, extraktion_alt.sitzung_extrahieren, extraktion_alt.WARTEZEIT_BEI_ABRUFGRENZE)
+    try:
+        extraktion_alt.WARTEZEIT_BEI_ABRUFGRENZE = 0
+        erwartet = extraktion_alt.alle_rennen_extrahieren([2023, 2024], tmp_path / "alt", tmp_path / "c2",
+                                                          rennen_funktion=kalender,
+                                                          extraktions_funktion=sitzung_fuer("alt"))
+    finally:
+        (extraktion_alt.rennen_des_jahres, extraktion_alt.sitzung_extrahieren,
+         extraktion_alt.WARTEZEIT_BEI_ABRUFGRENZE) = saved
+    pd.testing.assert_frame_equal(ist, erwartet)
+    assert ist["status"].tolist() == ["error", "ok", "empty", "error", "ok"]
+    assert aufrufe["neu"] == aufrufe["alt"] and aufrufe["neu"].count(4) == 3
+    assert sorted(p.name for p in (tmp_path / "neu").glob("*.parquet")) == ["2024_01.parquet", "2024_04.parquet"]
+
+
+def test_extraktion_schreibt_protokolldatei_nur_auf_wunsch(tmp_path):
+    nb = funktionen_laden()
+    _lauf(nb, tmp_path, lambda jahr: [(1, "A")], lambda jahr, nummer: _kuenstliche_tabelle(jahr, nummer),
+          jahre=[2024], zielordner=tmp_path / "f", zwischenspeicher=tmp_path / "c")
+    assert not list(tmp_path.glob("*.csv"))
+    _lauf(nb, tmp_path, lambda jahr: [(1, "A")], lambda jahr, nummer: _kuenstliche_tabelle(jahr, nummer),
+          jahre=[2024], zielordner=tmp_path / "f", zwischenspeicher=tmp_path / "c", protokolldatei=tmp_path / "log.csv")
+    assert pd.read_csv(tmp_path / "log.csv")["status"].tolist() == ["skipped_exists"]
+
+
+def _merkmalsdateien(ordner):
+    zufall = np.random.default_rng(3)
+    for jahr, runde in ((2022, 2), (2022, 1), (2023, 1)):
+        tabelle = _kuenstliche_tabelle(jahr, runde)
+        tabelle = tabelle.assign(race_id=f"{jahr}-{runde:02d}", year=jahr, round=runde)
+        tabelle = pd.concat([tabelle] * 4, ignore_index=True)
+        tabelle["driver"] = ["AAA", "BBB"] * 6
+        tabelle["team"] = ["Alfa Romeo", "Ferrari"] * 6
+        tabelle["lap_number"] = np.repeat(np.arange(6), 2) + 1
+        tabelle["speed_000"] = zufall.random(len(tabelle))
+        tabelle.to_parquet(ordner / f"{jahr}_{runde:02d}.parquet", index=False)
+
+
+@pytest.mark.parametrize("probelauf", [False, True])
+def test_merkmale_laden_wie_src(tmp_path, monkeypatch, probelauf):
+    _merkmalsdateien(tmp_path)
+    monkeypatch.setenv("F1_PROBELAUF", "1" if probelauf else "0")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"} if probelauf else None)
+    ist = nb["merkmale_laden"](tmp_path)
+    pd.testing.assert_frame_equal(ist, aufbereitung_alt.merkmale_laden(tmp_path))
+    assert (ist["team"] == "Sauber").sum() > 0 and "team_raw" in ist
+    assert len(ist) == (12 if probelauf else 36)
+    with pytest.raises(FileNotFoundError):
+        nb["merkmale_laden"](tmp_path / "leer")
+
+
+def test_datenuebersicht_und_geeignete_fahrer_wie_src(nb, tmp_path):
+    _merkmalsdateien(tmp_path)
+    runden = aufbereitung_alt.merkmale_laden(tmp_path)
+    erwartet = aufbereitung_alt.datenuebersicht(runden, mindestrunden=10)
+    ist = nb["datenuebersicht"](runden, mindestrunden=10)
+    assert ist.keys() == erwartet.keys()
+    for schluessel in erwartet:
+        pd.testing.assert_frame_equal(ist[schluessel], erwartet[schluessel])
+    assert nb["geeignete_fahrer"](runden, 10, 2) == aufbereitung_alt.geeignete_fahrer(runden, 10, 2)
+
+
+def test_extraktionsschalter_nur_auf_wunsch():
+    assert funktionen_laden()["EXTRAKTION"] is False
+    assert funktionen_laden({"ABGABE_EXTRAKTION": "1"})["EXTRAKTION"] is True
+    assert funktionen_laden({"ABGABE_EXTRAKTION": "0"})["EXTRAKTION"] is False
+
+
+def _zellen():
+    return nbformat.read(NOTEBOOK, as_version=4).cells
+
+
+def test_funktionszellen_haben_keine_nebenwirkungen_beim_laden(nb):
+    for name in ("rohe_runden", "protokoll_extraktion"):
+        assert name not in nb
+    quellen = [z.source for z in _zellen() if z.cell_type == "code" and "funktionen" in z.metadata.get("tags", [])]
+    for quelle in quellen:
+        zeilen_ohne_einzug = [z for z in quelle.splitlines() if z and not z[0].isspace()]
+        for zeile in zeilen_ohne_einzug:
+            assert not zeile.startswith(("rohe_runden", "alle_rennen_extrahieren(", "merkmale_laden(", "display("))
+
+
+def test_ausfuehrungszellen_ohne_tag_und_extraktion_nur_mit_schalter():
+    code = [z for z in _zellen() if z.cell_type == "code"]
+    ausfuehrung = [z for z in code if "alle_rennen_extrahieren(" in z.source and "def " not in z.source]
+    assert len(ausfuehrung) == 1 and "funktionen" not in ausfuehrung[0].metadata.get("tags", [])
+    quelle = ausfuehrung[0].source
+    assert "if EXTRAKTION" in quelle and quelle.index("if EXTRAKTION") < quelle.index("alle_rennen_extrahieren(")
+    laden = [z for z in code if "rohe_runden = merkmale_laden()" in z.source]
+    assert len(laden) == 1 and "funktionen" not in laden[0].metadata.get("tags", [])
+    gesamt = "\n".join(z.source for z in code)
+    assert "F1_USERNAME" in gesamt                                   # nur der Name der Variablen, nie ein Wert
+    assert "os.environ[\"F1_PASSWORD\"] =" not in gesamt and "F1_PASSWORD=" not in gesamt
+
+
+def test_kapitel_1_und_2_stehen_im_notebook():
+    markdown = "\n".join(z.source for z in _zellen() if z.cell_type == "markdown")
+    for text in ("## 1. Fragestellung und Aufbau", "## 2. Rohdaten", "Stufe A", "Stufe B", "Stufe C", "Zufall",
+                 "Kontrollmodell", "source ~/.f1env", "FastF1"):
+        assert text in markdown
+    abbildungen = [z.source for z in _zellen() if z.cell_type == "code" and "abbildung_zeigen(" in z.source
+                   and "def " not in z.source]
+    nummern = [n for quelle in abbildungen for n in __import__("re").findall(r'abbildung_zeigen\(\w+, "(2\.\d+)"', quelle)]
+    assert nummern == [f"2.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 6
+
+
+def test_deutsche_zahl(nb):
+    assert nb["deutsche_zahl"](34204) == "34.204"
+    assert nb["deutsche_zahl"](0.987, 2) == "0,99"
+    assert nb["deutsche_zahl"](3.26, 1, mit_vorzeichen=True) == "+3,3"
+    assert nb["deutsche_zahl"](-1.8, 1, mit_vorzeichen=True) == "-1,8"
