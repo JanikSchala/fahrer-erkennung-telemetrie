@@ -405,3 +405,28 @@ def test_deutsche_zahl(nb):
     assert nb["deutsche_zahl"](0.987, 2) == "0,99"
     assert nb["deutsche_zahl"](3.26, 1, mit_vorzeichen=True) == "+3,3"
     assert nb["deutsche_zahl"](-1.8, 1, mit_vorzeichen=True) == "-1,8"
+
+
+def test_abbruch_beim_schreiben_hinterlaesst_keine_zieldatei(tmp_path, monkeypatch):
+    nb = funktionen_laden()
+
+    def schreibt_halb(self, pfad, *argumente, **schluesselwoerter):
+        open(pfad, "wb").write(b"halb")
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(pd.DataFrame, "to_parquet", schreibt_halb)
+    with pytest.raises(KeyboardInterrupt):
+        _lauf(nb, tmp_path, lambda jahr: [(1, "A")], lambda jahr, nummer: _kuenstliche_tabelle(jahr, nummer),
+              jahre=[2024], zielordner=tmp_path / "f", zwischenspeicher=tmp_path / "c")
+    assert not (tmp_path / "f" / "2024_01.parquet").exists()
+    monkeypatch.undo()
+    protokoll = _lauf(nb, tmp_path, lambda jahr: [(1, "A")], lambda jahr, nummer: _kuenstliche_tabelle(jahr, nummer),
+                      jahre=[2024], zielordner=tmp_path / "f", zwischenspeicher=tmp_path / "c")
+    assert protokoll["status"].tolist() == ["ok"] and not list((tmp_path / "f").glob("*.tmp"))
+
+
+def test_hovertemplates_enthalten_keinen_python_code():
+    for zelle in _zellen():
+        if zelle.cell_type == "code":
+            for vorlage in __import__("re").findall(r'hovertemplate="([^"]*)"', zelle.source):
+                assert "deutsche_zahl" not in vorlage and "(" not in vorlage.replace("<extra></extra>", "")
