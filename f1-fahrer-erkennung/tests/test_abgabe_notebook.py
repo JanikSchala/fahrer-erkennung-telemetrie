@@ -982,3 +982,184 @@ def test_kapitel_6_teamrelativ_getunt_und_ohne_unbelegte_aussagen():
     for text in ("nicht neu getunt", "fast immer größer", "wirkt das Leck am stärksten", "Ein Teil des Gelernten ist das Auto",
                  "split()[0].replace"):
         assert text not in gesamt
+
+
+# ---------------------------------------------------------------- Kapitel 5: Stufe A
+
+def _runden_stufe_a(**einstellungen):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    standard = dict(anzahl_rennen=6, fahrersignal=1.0, teamsignal=0.0, runden_je_fahrer=20)
+    return kuenstliche_runden(**{**standard, **einstellungen})
+
+
+def _schnelle_modelle(modelle):
+    modelle["forest"].set_params(n_estimators=20)
+    return {name: modelle[name] for name in ("lda", "forest")}
+
+
+@pytest.mark.parametrize("modus", ["same_race_halves", "loro"])
+def test_stufe_a_gleich_wie_im_projekt(nb, modus):
+    from src.modelle import modelle_erzeugen as projekt_modelle
+    from src.stufe_a import stufe_a_rechnen as projekt_rechnen, stufe_a_zusammenfassen as projekt_zusammen
+    runden = _runden_stufe_a()
+    eigene = nb["stufe_a_rechnen"](runden, _schnelle_modelle(nb["modelle_erzeugen"]()), modus, nie_testen=["2022-01"])
+    fremde = projekt_rechnen(runden, _schnelle_modelle(projekt_modelle()), modus, nie_testen=["2022-01"])
+    assert len(eigene) == len(fremde) > 0 and set(eigene["model"]) == {"lda", "forest"}
+    assert "2022-01" not in set(eigene["race_id"])
+    assert list(eigene.columns) == list(fremde.columns)
+    for spalte in ("race_id", "year", "team", "driver_a", "driver_b", "model", "n_test", "status"):
+        assert eigene[spalte].tolist() == fremde[spalte].tolist(), spalte
+    np.testing.assert_allclose(eigene["accuracy"], fremde["accuracy"])
+    np.testing.assert_allclose(eigene["auc"], fremde["auc"])
+    pd.testing.assert_frame_equal(nb["stufe_a_zusammenfassen"](eigene, modus), projekt_zusammen(fremde, modus))
+
+
+def test_stufe_a_nur_testen_und_zu_wenige_gemeinsame_rennen(nb):
+    from src.modelle import modelle_erzeugen as projekt_modelle
+    from src.stufe_a import stufe_a_rechnen as projekt_rechnen
+    runden = _runden_stufe_a()
+    runden = runden[~((runden["driver"] == "BBB") & (runden["year"] == 2023))]      # T1 hat 2023 nur einen Fahrer
+    modelle = {"lda": nb["modelle_erzeugen"]()["lda"]}
+    eigene = nb["stufe_a_rechnen"](runden, modelle, "loro", nur_testen=["2022-02", "2022-03"])
+    fremde = projekt_rechnen(runden, {"lda": projekt_modelle()["lda"]}, "loro", nur_testen=["2022-02", "2022-03"])
+    assert set(eigene["race_id"]) == {"2022-02", "2022-03"}
+    np.testing.assert_allclose(eigene["accuracy"], fremde["accuracy"])
+    assert nb["teamkollegen_paare"](runden) == __import__("src.stufe_a", fromlist=["x"]).teamkollegen_paare(runden)
+
+
+def test_stufe_a_parallel_gibt_dieselbe_tabelle(nb):
+    runden = _runden_stufe_a()
+    modelle = {"lda": nb["modelle_erzeugen"]()["lda"]}
+    pd.testing.assert_frame_equal(nb["stufe_a_rechnen"](runden, modelle, "loro", prozesse=1),
+                                  nb["stufe_a_rechnen"](runden, modelle, "loro", prozesse=2))
+
+
+def test_stufe_a_gitter_gleich_wie_im_projekt(nb):
+    from sklearn.model_selection import ParameterGrid
+    import src.einstellungen_waehlen as projekt
+
+    def einstellungen(gitter):
+        return sorted(repr(sorted(e.items())) for e in ParameterGrid(gitter))
+
+    def liste(gitter):
+        return gitter if isinstance(gitter, list) else [gitter]
+
+    for modus in ("same_race_halves", "loro"):
+        for name in ("lda", "forest"):
+            erwartet = liste(projekt.gitter_stufe_a(name, modus)) + liste(
+                projekt.GITTER_STUFE_A_NACHTRAG[modus].get(name, []))
+            assert einstellungen(nb["gitter_stufe_a"](name, modus)) == einstellungen(erwartet), (name, modus)
+    assert nb["KENNZAHL_STUFE_A"] == "mean_acc"
+
+
+def test_stufe_a_tuning_gleich_wie_im_projekt(nb, tmp_path):
+    import src.einstellungen_waehlen as projekt
+    runden = _runden_stufe_a(fahrersignal=0.4)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    haupt = [{"pca__n_components": [0.5, 0.9], "lineardiscriminantanalysis__solver": ["svd"]}]
+    nachtrag = [{"pca__n_components": [0.3], "lineardiscriminantanalysis__solver": ["svd"]},
+                {"pca__n_components": [0.3], "lineardiscriminantanalysis__solver": ["lsqr"],
+                 "lineardiscriminantanalysis__shrinkage": ["auto"]}]
+    for modus in ("same_race_halves", "loro"):
+        eigene = nb["einstellungen_bewerten_stufe_a"]("lda", runden, tuning, modus, gitter=haupt, nachtrag=nachtrag)
+        fremd_haupt = projekt.einstellungen_bewerten_stufe_a("lda", runden, tuning, modus, gitter=haupt)
+        fremd_nachtrag = projekt.einstellungen_bewerten_stufe_a("lda", runden, tuning, modus, gitter=nachtrag)
+        fremd_haupt.to_csv(tmp_path / f"tuning_stage_a_{modus}_lda.csv", index=False)
+        fremd_nachtrag.to_csv(tmp_path / f"tuning_stage_a_{modus}_lda_ext.csv", index=False)
+        assert len(eigene) == len(fremd_haupt) + len(fremd_nachtrag) == 4
+        assert {"mean_acc", "mean_auc", "n_duels"} <= set(eigene.columns) and "seconds" not in eigene
+        np.testing.assert_allclose(sorted(eigene["mean_acc"]),
+                                   sorted(np.concatenate([fremd_haupt["mean_acc"], fremd_nachtrag["mean_acc"]])))
+        assert eigene["mean_acc"].is_monotonic_decreasing
+        erwartet = projekt.beste_einstellung("lda", tmp_path, "tuning_stage_a_" + modus + "_", kennzahl="mean_acc")
+        gewaehlt = nb["beste_einstellung"](eigene, kennzahl=nb["KENNZAHL_STUFE_A"])
+        assert gewaehlt == {k: v for k, v in erwartet.items()}, modus
+        assert "mean_acc" not in gewaehlt and "n_duels" not in gewaehlt
+
+
+def test_stufe_a_tuning_forest_typen_ueber_parquet_und_zwischenspeicher(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    runden = _runden_stufe_a(fahrersignal=0.4)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    gitter = {"max_features": ["sqrt", 0.2], "min_samples_leaf": [1, 3]}
+    aufrufe = []
+    erste = nb["stufe_a_tuning"]("loro", "forest", runden, tuning, gitter=gitter, nachtrag=[], prozesse=1)
+    assert (tmp_path / "tuning_stufe_a_loro_forest.parquet").exists() and len(erste) == 4
+    zweite = nb["stufe_a_tuning"]("loro", "forest", runden.iloc[:0], tuning, gitter=gitter, nachtrag=[], prozesse=1)
+    pd.testing.assert_frame_equal(erste, zweite)                  # gelesen, nicht neu gerechnet
+    beste = nb["beste_einstellung"](zweite, kennzahl="mean_acc")
+    assert set(beste) == {"max_features", "min_samples_leaf"}
+    assert isinstance(beste["min_samples_leaf"], int) and beste["max_features"] in ("sqrt", 0.2)
+    nb["mit_einstellungen"]("forest", beste)                      # lässt sich als Modell setzen
+
+
+def test_stufe_a_modus_speichert_unter_dem_namen_aus_r4(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    runden = _runden_stufe_a()
+    modell = nb["modelle_erzeugen"]()["lda"]
+    tabelle = nb["stufe_a_modell"]("same_race_halves", "lda", modell, runden, nie_testen=["2022-01"], prozesse=1)
+    assert (tmp_path / "stufe_a_same_race_halves_lda.parquet").exists()
+    gelesen = pd.read_parquet(tmp_path / "stufe_a_same_race_halves_lda.parquet")
+    pd.testing.assert_frame_equal(gelesen, tabelle)
+    assert set(tabelle["model"]) == {"lda"} and tabelle["status"].eq("ok").all()
+
+
+def test_cnn_in_stufe_a_laeuft_auf_der_cpu_im_probelauf():
+    pytest.importorskip("torch")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    runden = _runden_stufe_a(fahrersignal=3.0, runden_je_fahrer=40)
+    cnn = {"cnn": nb["CnnKlassifikator"](breite=1, epochen=1, geraet="cpu", stapelgroesse=16)}
+    tabelle = nb["stufe_a_rechnen"](runden, cnn, "same_race_halves", nur_testen=["2022-01"], mindestrunden=40)
+    assert set(tabelle["model"]) == {"cnn"} and len(tabelle) == 2 and tabelle["status"].eq("ok").all()
+
+
+def test_trainingsrunden_je_duell_und_optimiererschritte(nb):
+    runden = _runden_stufe_a()
+    halbe = nb["trainingsrunden_je_duell"](runden, "same_race_halves")
+    loro = nb["trainingsrunden_je_duell"](runden, "loro")
+    assert len(halbe) == len(loro) == 12 and (halbe == 20).all()      # 2 Fahrer x 20 Runden, halbiert
+    assert (loro > halbe).all()
+    assert nb["optimiererschritte"](20, epochen=30, stapelgroesse=256) == 30
+    assert nb["optimiererschritte"](700, epochen=30, stapelgroesse=256) == 90
+
+
+def test_reifen_gegenprobe_gruppiert_nach_mischung_und_alter(nb):
+    runden = _runden_stufe_a()
+    tabelle = nb["stufe_a_rechnen"](runden, {"lda": nb["modelle_erzeugen"]()["lda"]}, "same_race_halves")
+    reifen = nb["reifen_gegenprobe"](runden, tabelle)
+    assert {"model", "gleiche Mischung", "Altersunterschied", "accuracy"} <= set(reifen.columns)
+    assert set(reifen["model"]) == {"lda"} and 0 < len(reifen) <= len(tabelle)
+    zusammen = nb["reifen_zusammenfassen"](reifen)
+    assert {"model", "Gruppe", "Genauigkeit", "Duelle"} <= set(zusammen.columns)
+    assert zusammen["Duelle"].sum() >= len(reifen)
+
+
+def test_kapitel_5_im_notebook():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    alles = "\n".join(z.source for z in zellen)
+    for text in ("## 5. Stufe A", "### 5.1", "### 5.2", "### 5.3", "### 5.4", "### 5.5", "### 5.6"):
+        assert text in markdown, text
+    for text in ("Obergrenze", "nicht unabhängig", "nicht verschachtelt", "Optimiererschritte", "tuning_stufe_a_"):
+        assert text in alles, text
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    ohne_tag = [z.source for z in zellen if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(5\.\d+)"', quelle)]
+    assert nummern == [f"5.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 3
+    gesamt = "\n".join(ohne_tag)
+    for name in ("stufe_a_modell(", "stufe_a_tuning(", "ergebnis_a", "reifen_gegenprobe(", "KENNZAHL_STUFE_A", "beste[\"cnn\"]"):
+        assert name in gesamt, name
+    # Kapitel 5 steht vor Kapitel 6, und was es aus Kapitel 6 braucht, ist vor ihm definiert
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith(("## 5.", "## 6."))]
+    assert len(kopf) == 2 and zellen[kopf[0]].source.startswith("## 5.")
+    vor_kapitel_5 = "\n".join(z.source for z in zellen[:kopf[0]] if z.cell_type == "code")
+    for name in ("def prozesse_fuer", "def prozent", "def punkte", "def stufe_a_rechnen", "def beste_einstellung"):
+        assert name in vor_kapitel_5, name
+    zwischen = "\n".join(z.source for z in zellen[kopf[0]:kopf[1]]
+                         if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", []))
+    for name in ("stufe_b_modelle", "stufe_b_lauf", "genauigkeit_balken", "ergebnis_b", "vorhersagen_b_loro", "modelle_b"):
+        assert name not in zwischen, name
+    # keine Zahl im Text ohne Rechnung: Verweise auf Ergebnisse stehen nur in f-Strings
+    assert "643" not in markdown and "650" not in markdown
