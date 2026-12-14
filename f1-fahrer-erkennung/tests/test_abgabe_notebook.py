@@ -1219,3 +1219,185 @@ def test_kapitel_5_gitteraussage_ist_belegt_und_keine_warnfilter_global():
         if zelle.cell_type == "code" and re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source):
             erste = re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source).start()
             assert "catch_warnings()" in zelle.source[:erste], zelle.source[:80]
+
+
+# ---------------------------------------------------------------- Kapitel 7: Stufe C
+
+def _runden_stufe_c(**einstellungen):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    standard = dict(anzahl_rennen=6, fahrersignal=1.0, teamsignal=0.5, runden_je_fahrer=12, wechsel={"AAA": ("T2", 3)})
+    return kuenstliche_runden(**{**standard, **einstellungen})
+
+
+def test_wechsel_gleich_wie_im_projekt(nb):
+    import src.stufe_c as projekt
+    runden = _runden_stufe_c(wechsel={"AAA": ("T2", 3), "CCC": ("T1", 4)})
+    eigen = nb["teamwechsel_finden"](runden, mindestrunden=10)
+    pd.testing.assert_frame_equal(eigen, projekt.teamwechsel_finden(runden, mindestrunden=10))
+    assert eigen["driver"].tolist() == ["AAA", "CCC"]
+
+
+def test_stufe_c_als_er_selbst_gleich_wie_im_projekt(nb):
+    import src.stufe_c as projekt
+    runden = _runden_stufe_c()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    eigen = nb["stufe_c_rechnen"](runden, "lda", mindestrunden=10, nie_testen=tuning,
+                                  modell=nb["modelle_erzeugen"]()["lda"], rennen_gruppen=2)
+    fremd = projekt.stufe_c_rechnen(runden, "lda", mindestrunden=10, nie_testen=tuning,
+                                    modell=nb["modelle_erzeugen"]()["lda"], rennen_gruppen=2)
+    assert len(eigen) == len(fremd) == 1
+    for spalte in ("driver", "old_team", "new_team", "first_new_race", "model", "n_new_laps", "share_as_driver",
+                   "share_as_old_team_mate", "chance", "n_classes", "race_folds", "new_team_drivers",
+                   "old_team_mates", "top_preds", "pred_counts"):
+        assert eigen[spalte].iloc[0] == pytest.approx(fremd[spalte].iloc[0]), spalte
+    # die alte Zuordnung (irgendein Fahrer des neuen Teams) bleibt als eigene Spalte erhalten
+    assert eigen["share_as_new_team_driver_alt"].iloc[0] == pytest.approx(fremd["share_as_new_team_driver"].iloc[0])
+    assert eigen["share_other_alt"].iloc[0] == pytest.approx(fremd["share_other"].iloc[0])
+    assert eigen["share_as_new_team_driver"].iloc[0] <= eigen["share_as_new_team_driver_alt"].iloc[0] + 1e-12
+    zeile = eigen.iloc[0]
+    assert (zeile["share_as_driver"] + zeile["share_as_new_team_driver"] + zeile["share_as_old_team_mate"]
+            + zeile["share_other"]) == pytest.approx(1.0)
+    assert (zeile["share_new_team_other_race"]
+            == pytest.approx(zeile["share_as_new_team_driver_alt"] - zeile["share_as_new_team_driver"]))
+
+
+def test_neuer_teamkollege_nur_aus_demselben_rennen(nb):
+    # künstlich: im neuen Team T2 fährt in Rennen 1 BBB, in Rennen 2 CCC neben dem Wechsler AAA.
+    zeilen = [("2022-01", "T1", "AAA"), ("2022-01", "T1", "DDD"),
+              ("2023-01", "T2", "AAA"), ("2023-01", "T2", "BBB"),
+              ("2023-02", "T2", "AAA"), ("2023-02", "T2", "CCC")]
+    runden = pd.DataFrame(zeilen, columns=["race_id", "team", "driver"])
+    wechsel = pd.DataFrame([dict(driver="AAA", old_team="T1", new_team="T2", first_new_race="2023-01")]).itertuples().__next__()
+    testzeilen = np.array([2, 4])                      # AAA in Rennen 1 und Rennen 2
+    # CCC in Rennen 1 ist kein neuer Teamkollege, in Rennen 2 schon
+    zeile = nb["_wechsel_zusammenfassen"](runden, wechsel, "lda", testzeilen, np.array(["CCC", "CCC"]), 0.1, 10, 5)
+    assert zeile["share_as_new_team_driver"] == 0.5
+    assert zeile["share_as_new_team_driver_alt"] == 1.0         # alte Zuordnung: irgendein Fahrer des neuen Teams
+    assert zeile["share_new_team_other_race"] == 0.5
+    assert zeile["share_other"] == 0.5 and zeile["share_other_alt"] == 0.0
+    beide = nb["_wechsel_zusammenfassen"](runden, wechsel, "lda", testzeilen, np.array(["BBB", "CCC"]), 0.1, 10, 5)
+    assert beide["share_as_new_team_driver"] == 1.0 and beide["share_other"] == 0.0
+    assert beide["share_as_driver"] == 0.0 and beide["share_as_old_team_mate"] == 0.0
+    alter = nb["_wechsel_zusammenfassen"](runden, wechsel, "lda", testzeilen, np.array(["DDD", "AAA"]), 0.1, 10, 5)
+    assert alter["share_as_old_team_mate"] == 0.5 and alter["share_as_driver"] == 0.5
+
+
+def test_wechsler_ohne_testrennen_wird_uebersprungen_statt_abzustuerzen(nb):
+    runden = _runden_stufe_c()
+    alle_neuen = sorted(set(runden.loc[(runden["driver"] == "AAA") & (runden["team"] == "T2"), "race_id"]))
+    ergebnis = nb["stufe_c_rechnen"](runden, "lda", mindestrunden=10, nie_testen=alle_neuen,
+                                     modell=nb["modelle_erzeugen"]()["lda"])
+    assert ergebnis.empty and "share_as_driver" in ergebnis.columns
+
+
+def test_probelauf_testrennen_je_wechsel_nur_das_erste_ohne_tuning(nb):
+    runden = _runden_stufe_c(wechsel={"AAA": ("T2", 3), "CCC": ("T1", 4)})
+    nie_testen = nb["probelauf_nie_testen"](runden, ["2023-01"], mindestrunden=10)
+    testbar = sorted(set(runden["race_id"]) - set(nie_testen))
+    # AAA (ab 2023-01, ein Tuning-Rennen) bekommt 2023-02, CCC (ab 2023-02) ebenfalls
+    assert testbar == ["2023-02"]
+
+
+def test_rest_aufteilen_gleich_wie_im_projekt(nb, monkeypatch):
+    import src.auswertung as projekt
+    import src.stufe_c as projekt_c
+    for ziel in (nb["MOTORLIEFERANT"], projekt.MOTORLIEFERANT):
+        monkeypatch.setitem(ziel, "T1", "Ferrari")
+        monkeypatch.setitem(ziel, "T2", "Honda/RBPT")
+        monkeypatch.setitem(ziel, "T3", "Ferrari")
+    runden = _runden_stufe_c(fahrer_je_team={"T1": ("AAA", "BBB"), "T2": ("CCC", "DDD"), "T3": ("EEE", "FFF")},
+                            runden_je_fahrer=30)
+    modell = nb["modelle_erzeugen"]()["lda"]
+    eigen = nb["stufe_c_rechnen"](runden, "lda", mindestrunden=10, modell=modell, rennen_gruppen=2)
+    fremd = projekt_c.stufe_c_rechnen(runden, "lda", mindestrunden=10, modell=nb["modelle_erzeugen"]()["lda"], rennen_gruppen=2)
+    eigen = eigen.assign(label="AAA: T1 → T2")
+    fremd = fremd.assign(label="AAA: T1 → T2")
+    namen = {"lda": "LDA"}
+    meins = nb["rest_aufteilen"](next(eigen.itertuples()), runden, namen)
+    seins = projekt.rest_aufteilen(next(fremd.itertuples()), runden, namen)
+    for schluessel in ("Modell", "Wechsel", "Lieferant", "frühere Fahrer des neuen Teams", "gleicher Motorlieferant",
+                       "übrige Fahrer", "erwartet frühere", "erwartet Lieferant", "frühere", "Lieferant-Fahrer"):
+        assert meins[schluessel] == pytest.approx(seins[schluessel]) if isinstance(seins[schluessel], float) else meins[schluessel] == seins[schluessel], schluessel
+    # neues Team je Rennen plus neues Team in anderen Rennen ergibt die alte Zuordnung
+    assert (meins["neues Team (Testrennen)"] + meins["neues Team, anderes Rennen"]
+            == pytest.approx(seins["neues Team (Testrennen)"]))
+    assert meins["Auto insgesamt"] == pytest.approx(seins["neues Team (Testrennen)"] + seins["frühere Fahrer des neuen Teams"]
+                                                    + seins["gleicher Motorlieferant"])
+    assert nb["haupt_team"](runden).equals(projekt.haupt_team(runden))
+
+
+def test_stufe_c_lauf_speichert_unter_dem_namen_aus_r4_und_liest_dann(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    runden = _runden_stufe_c()
+    modell = nb["modelle_erzeugen"]()["lda"]
+    erste = nb["stufe_c_lauf"]("lda", runden, modell, mindestrunden=10)
+    assert (tmp_path / "stufe_c_lda.parquet").exists() and not list(tmp_path.glob("*.tmp"))
+
+    class Verboten:
+        def get_params(self, deep=True):
+            raise AssertionError("darf nicht gerechnet werden")
+
+    zweite = nb["stufe_c_lauf"]("lda", runden, Verboten(), mindestrunden=10)
+    pd.testing.assert_frame_equal(erste, zweite)
+    assert zweite["share_as_driver"].dtype == float and zweite["driver"].tolist() == ["AAA"]
+
+
+def test_alt_gegen_neu_nimmt_die_vorhersagen_im_alten_team_aus_stufe_b(nb):
+    ergebnis = pd.DataFrame([dict(driver="AAA", old_team="T1", new_team="T2", model="lda", share_as_driver=0.25,
+                                  n_classes=20),
+                             dict(driver="XXX", old_team="T1", new_team="T2", model="lda", share_as_driver=0.5,
+                                  n_classes=20)])
+    vorhersagen_b = pd.DataFrame({
+        "driver": ["AAA"] * 4 + ["BBB"], "team": ["T1"] * 3 + ["T2", "T1"], "pred": ["AAA", "AAA", "BBB", "AAA", "BBB"],
+        "model": ["lda"] * 5})
+    tabelle = nb["alt_gegen_neu"](vorhersagen_b, ergebnis)
+    assert tabelle["Testrunden alt"].tolist() == [3, 0]
+    assert tabelle["alt"].iloc[0] == pytest.approx(2 / 3) and np.isnan(tabelle["alt"].iloc[1])
+    assert tabelle["neu"].tolist() == [0.25, 0.5]
+
+
+def test_kapitel_7_im_notebook():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    alles = "\n".join(z.source for z in zellen)
+    for text in ("## 7. Stufe C", "### 7.1", "### 7.2", "### 7.3", "### 7.4", "### 7.5", "### 7.6", "### 7.7",
+                 "neuer Teamkollege", "Motorlieferant"):
+        assert text in markdown, text
+    # Placebo-Gegenprobe gehört nicht ins Notebook, ebenso nicht die Variante mit denselben Rennen im Training
+    assert "samerace" not in alles and "Placebo" not in alles
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 7.")]
+    assert len(kopf) == 1
+    kapitel = zellen[kopf[0]:]
+    ohne_tag = [z.source for z in kapitel if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(7\.\d+)"', quelle)]
+    assert nummern == [f"7.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 3
+    gesamt = "\n".join(ohne_tag)
+    for name in ("stufe_c_lauf(", "vorhersagen_b_loro", "rest_aufteilen(", "modelle_b", "tuning_rennen", "beste[\"cnn\"]",
+                 "alt_gegen_neu(", "share_as_new_team_driver_alt"):
+        assert name in gesamt, name
+    # die Funktionen stehen in Zellen mit Tag vor Kapitel 7
+    funktionen = "\n".join(z.source for z in zellen[:kopf[0]] if z.cell_type == "code" and "funktionen" in z.metadata.get("tags", []))
+    for name in ("def teamwechsel_finden", "def stufe_c_rechnen", "def _aufteilungen_eines_wechsels",
+                 "def _wechsel_zusammenfassen", "def haupt_team", "def rest_aufteilen", "def stufe_c_lauf"):
+        assert name in funktionen, name
+    # Zahlen im Text kommen aus Code: Kennzahlen aus dem Altnotebook stehen nicht im Markdown
+    for zahl in ("56 %", "49 bis 61", "7 bis 15", "34 bis 39"):
+        assert zahl not in markdown, zahl
+    # Warnungen nie global unterdrücken
+    for zelle in kapitel:
+        if zelle.cell_type == "code" and re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source):
+            erste = re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source).start()
+            assert "catch_warnings()" in zelle.source[:erste]
+
+
+def test_stufe_c_lauf_ohne_wechsler_im_test_speichert_leere_tabelle_lesbar(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    runden = _runden_stufe_c()
+    alle_neuen = sorted(set(runden.loc[(runden["driver"] == "AAA") & (runden["team"] == "T2"), "race_id"]))
+    modell = nb["modelle_erzeugen"]()["lda"]
+    erste = nb["stufe_c_lauf"]("lda", runden, modell, mindestrunden=10, nie_testen=alle_neuen)
+    zweite = nb["stufe_c_lauf"]("lda", runden, modell, mindestrunden=10, nie_testen=alle_neuen)
+    assert erste.empty and zweite.empty and "share_as_driver" in zweite.columns
