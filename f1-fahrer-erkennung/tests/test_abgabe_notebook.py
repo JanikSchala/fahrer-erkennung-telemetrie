@@ -523,3 +523,228 @@ def test_kapitel_3_im_notebook_ohne_src_import_und_mit_nummerierten_abbildungen(
     nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(3\.\d+)"', quelle)]
     assert nummern == [f"3.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 5
     assert "Rang der Fahrer" not in markdown and "prepared.parquet" not in "\n".join(code)
+
+
+# ---- Kapitel 4: die drei Modelle und das Tuning ----
+
+def _kleine_cnn_daten():
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=4, fahrersignal=3.0, runden_je_fahrer=8)
+    return runden, runden[[c for c in runden.columns if c.split("_")[0] in ("speed", "throttle", "brake", "gear")
+                           and c.split("_")[-1].isdigit()]].to_numpy(dtype=float), runden["driver"].to_numpy()
+
+
+def test_lda_und_forest_sagen_dasselbe_vorher_wie_im_projekt(nb):
+    from src.modelle import modelle_erzeugen as projekt_modelle
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=6, fahrersignal=2.0)
+    merkmale, fahrer = nb["merkmalsmatrix"](runden), runden["driver"].to_numpy()
+    rennen = runden["race_id"].to_numpy()
+    training, test = np.flatnonzero(rennen != "2023-03"), np.flatnonzero(rennen == "2023-03")
+    eigene, projekt = nb["modelle_erzeugen"](), projekt_modelle()
+    assert list(eigene) == ["lda", "forest"]
+    for name in ("lda", "forest"):
+        a = eigene[name].fit(merkmale[training], fahrer[training]).predict_proba(merkmale[test])
+        b = projekt[name].fit(merkmale[training], fahrer[training]).predict_proba(merkmale[test])
+        np.testing.assert_allclose(a, b, atol=1e-10)
+
+
+def test_cnn_laeuft_ohne_cuda_auf_der_cpu(monkeypatch):       # Review Focus 5
+    torch = pytest.importorskip("torch")
+    nb = funktionen_laden()
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    _, X, y = _kleine_cnn_daten()
+    modell = nb["CnnKlassifikator"](breite=1, epochen=1).fit(X, y)
+    assert modell.predict_proba(X).shape == (len(X), len(set(y)))
+    assert str(modell._geraet()) == "cpu"
+
+
+def test_cnn_gleich_wie_im_projekt_auf_der_cpu():
+    pytest.importorskip("torch")
+    from src.cnn import CnnKlassifikator as Projekt
+    nb = funktionen_laden()
+    _, X, y = _kleine_cnn_daten()
+    einstellung = dict(breite=1, epochen=2, geraet="cpu", stapelgroesse=16)
+    a = nb["CnnKlassifikator"](**einstellung).fit(X, y).predict_proba(X)
+    b = Projekt(**einstellung).fit(X, y).predict_proba(X)
+    np.testing.assert_allclose(a, b, atol=1e-5)
+    assert nb["CnnKlassifikator"]().get_params() == Projekt().get_params()
+
+
+def test_cnn_hilfsfunktionen_gleich_wie_im_projekt():
+    pytest.importorskip("torch")
+    import src.cnn as projekt
+    nb = funktionen_laden()
+    _, X, y = _kleine_cnn_daten()
+    np.testing.assert_array_equal(nb["rundenprofile"](X), projekt.rundenprofile(X))
+    np.testing.assert_allclose(nb["glaetten"](X), projekt.glaetten(X))
+    np.testing.assert_allclose(nb["glaetten"](X, fenster=1), projekt.glaetten(X, fenster=1))
+    einstellung = dict(breite=1, epochen=1, geraet="cpu", stapelgroesse=16)
+    eigenes = nb["CnnKlassifikator"](**einstellung).fit(X, y)
+    fremdes = projekt.CnnKlassifikator(**einstellung).fit(X, y)
+    np.testing.assert_allclose(nb["kanal_abdecken"](X, "gear", eigenes), projekt.kanal_abdecken(X, "gear", fremdes))
+    pd.testing.assert_frame_equal(nb["saliency"](eigenes, X, y), projekt.saliency(fremdes, X, y), atol=1e-5, rtol=1e-4)
+    with pytest.raises(ValueError):
+        nb["rundenprofile"](X[:, :10])
+
+
+def test_glaetten_lehnt_gerade_fenster_ab(nb):
+    _, X, _ = _kleine_cnn_daten()
+    with pytest.raises(ValueError):
+        nb["glaetten"](X, fenster=4)
+    assert nb["glaetten"](X, fenster=5).shape == X.shape
+
+
+def test_cnn_probelauf_trainiert_eine_epoche():
+    pytest.importorskip("torch")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    _, X, y = _kleine_cnn_daten()
+    assert nb["CnnKlassifikator"](breite=1, epochen=30, geraet="cpu").fit(X, y).epochen_gelaufen_ == 1
+
+
+def test_gitter_gleich_wie_im_projekt(nb):
+    from sklearn.model_selection import ParameterGrid
+    import src.einstellungen_waehlen as projekt
+    import scripts.rechne_tuning_cnn as projekt_cnn
+
+    def einstellungen(gitter):
+        return sorted(sorted(e.items(), key=lambda p: p[0]).__repr__() for e in ParameterGrid(gitter))
+
+    for name in ("lda", "forest"):
+        erstes, nachtrag = projekt.GITTER[name], projekt.GITTER_NACHTRAG[name]
+        erwartet = einstellungen((erstes if isinstance(erstes, list) else [erstes])
+                                 + (nachtrag if isinstance(nachtrag, list) else [nachtrag]))
+        assert einstellungen(nb["GITTER"][name]) == erwartet
+    assert set(nb["GITTER"]) == {"lda", "forest"}
+    assert nb["GITTER_KONTROLLMODELL"] == projekt.GITTER_KONTROLLMODELL["forest"]
+    assert nb["GITTER_CNN"] == projekt_cnn.GITTER_CNN
+
+
+def _lda_gitter():
+    return [{"pca__n_components": [0.5, 0.9], "lineardiscriminantanalysis__solver": ["svd"]},
+            {"pca__n_components": [0.9], "lineardiscriminantanalysis__solver": ["lsqr"],
+             "lineardiscriminantanalysis__shrinkage": ["auto"]}]
+
+
+def test_tuning_waehlt_dieselbe_einstellung_wie_im_projekt(nb):
+    import src.einstellungen_waehlen as projekt
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=6, fahrersignal=0.4)
+    merkmale, fahrer = nb["merkmalsmatrix"](runden), runden["driver"].to_numpy()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    eigene = nb["einstellungen_bewerten"]("lda", merkmale, fahrer, runden, tuning, _lda_gitter(), 1)
+    fremde = projekt.einstellungen_bewerten("lda", merkmale, fahrer, runden, tuning, gitter=_lda_gitter())
+    assert len(eigene) == len(fremde) == 3
+    assert list(eigene.columns[-2:]) == ["accuracy", "top3"] and "seconds" not in eigene
+    np.testing.assert_allclose(eigene["accuracy"], fremde["accuracy"])
+    np.testing.assert_allclose(eigene["top3"], fremde["top3"])
+    erste_fremde = fremde.iloc[0]
+    erste = nb["beste_einstellung"](eigene)
+    assert erste["pca__n_components"] == erste_fremde["pca__n_components"]
+    assert erste["lineardiscriminantanalysis__solver"] == erste_fremde["lineardiscriminantanalysis__solver"]
+
+
+def test_beste_einstellung_ueberlebt_die_reise_ueber_parquet(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    einstellungen = [{"max_features": "sqrt", "min_samples_leaf": 1, "max_depth": None},
+                     {"max_features": 0.05, "min_samples_leaf": 3, "max_depth": 12},
+                     {"max_features": 1.0, "min_samples_leaf": 5, "max_depth": None}]
+
+    def beste_mit_gewinner(gewinner):
+        genauigkeit = [0.5 if i == gewinner else 0.3 for i in range(3)]
+        tabelle = nb["zwischenspeichern"](f"tuning_{gewinner}", lambda: nb["einstellungen_tabelle"](
+            einstellungen, [{"accuracy": a, "top3": 0.8} for a in genauigkeit]))
+        return nb["beste_einstellung"](pd.read_parquet(tmp_path / f"tuning_{gewinner}.parquet")), tabelle
+
+    for gewinner in range(3):
+        beste, _ = beste_mit_gewinner(gewinner)
+        assert beste == einstellungen[gewinner]
+        assert {k: type(v) for k, v in beste.items()} == {k: type(v) for k, v in einstellungen[gewinner].items()}
+    assert type(beste_mit_gewinner(2)[0]["max_features"]) is float            # 1.0 wird nie zu int 1
+
+
+def test_einstellungen_bewerten_liefert_parquet_faehige_tabelle(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=6, fahrersignal=0.4)
+    kontrolle = nb["kontrollmatrix"](runden)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    gitter = {"max_features": ["sqrt", 0.5, 1.0], "min_samples_leaf": [1, 20]}
+    tabelle = nb["zwischenspeichern"]("tuning_kontrolle", lambda: nb["einstellungen_bewerten"](
+        "forest", kontrolle, runden["driver"].to_numpy(), runden, tuning, gitter, 1))
+    assert len(tabelle) == 6
+    beste = nb["beste_einstellung"](pd.read_parquet(tmp_path / "tuning_kontrolle.parquet"))
+    assert set(beste) == {"max_features", "min_samples_leaf"}
+    assert isinstance(beste["min_samples_leaf"], int) and isinstance(beste["max_features"], (str, float))
+    nb["mit_einstellungen"]("forest", beste)                       # sklearn akzeptiert die Werte
+
+
+def test_beste_einstellung_bei_gleichstand_die_erste_und_lda_ohne_shrinkage(nb):
+    tabelle = pd.DataFrame({"pca__n_components": [0.5, 0.9, 0.95], "accuracy": [0.4, 0.4, 0.3], "top3": [0.7] * 3})
+    assert nb["beste_einstellung"](tabelle) == {"pca__n_components": 0.5}
+    gleichstand = nb["einstellungen_tabelle"]([{"a": 1}, {"a": 2}, {"a": 3}],
+                                              [{"accuracy": 0.4, "top3": 0.7}, {"accuracy": 0.4, "top3": 0.7},
+                                               {"accuracy": 0.5, "top3": 0.7}])
+    assert nb["beste_einstellung"](gleichstand) == {"a": 3} and list(gleichstand["a"]) == [3, 1, 2]
+    lda = nb["einstellungen_tabelle"](
+        [{"pca__n_components": 0.5, "solver": "lsqr", "shrinkage": "auto"}, {"pca__n_components": 0.9, "solver": "svd"}],
+        [{"accuracy": 0.5, "top3": 0.7}, {"accuracy": 0.6, "top3": 0.8}])
+    assert nb["beste_einstellung"](lda) == {"pca__n_components": 0.9, "solver": "svd"}
+    assert nb["beste_einstellung"](lda.iloc[::-1]) == {"pca__n_components": 0.9, "solver": "svd"}
+
+
+def test_beste_einstellung_laesst_ganze_zahlen_ganze_zahlen_bei_rein_numerischer_tabelle(nb):
+    tabelle = nb["einstellungen_tabelle"]([{"breite": 1, "epochen": 30}, {"breite": 2, "epochen": 60}],
+                                          [{"accuracy": 0.8}, {"accuracy": 0.9}])
+    beste = nb["beste_einstellung"](tabelle)
+    assert beste == {"breite": 2, "epochen": 60} and all(type(v) is int for v in beste.values())
+
+
+def test_probelauf_bewertet_nur_die_erste_einstellung():
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=6, fahrersignal=0.4)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    tabelle = nb["einstellungen_bewerten"]("lda", nb["merkmalsmatrix"](runden), runden["driver"].to_numpy(),
+                                           runden, tuning, nb["GITTER"]["lda"], 1)
+    assert len(tabelle) == 1
+
+
+def test_mit_einstellungen_setzt_die_parameter(nb):
+    lda = nb["mit_einstellungen"]("lda", {"pca__n_components": 0.9})
+    assert lda.get_params()["pca__n_components"] == 0.9
+    forest = nb["mit_einstellungen"]("forest", {"max_features": "sqrt", "min_samples_leaf": 5})
+    assert forest.get_params()["max_features"] == "sqrt" and forest.get_params()["min_samples_leaf"] == 5
+    pytest.importorskip("torch")
+    cnn = nb["mit_einstellungen"]("cnn", {"breite": 1, "epochen": 30, "verschiebung": 3})
+    assert (cnn.breite, cnn.epochen, cnn.verschiebung) == (1, 30, 3)
+
+
+def test_cnn_tuning_wie_im_skript_ein_training_auf_allen_nicht_tuning_runden():
+    pytest.importorskip("torch")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    runden, _, _ = _kleine_cnn_daten()
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    tabelle = nb["einstellungen_bewerten"]("cnn", nb["merkmalsmatrix"](runden), runden["driver"].to_numpy(),
+                                           runden, tuning, {"breite": [1], "epochen": [1]}, 1)
+    assert list(tabelle.columns) == ["breite", "epochen", "accuracy"] and len(tabelle) == 1
+    assert 0 <= tabelle["accuracy"].iloc[0] <= 1
+
+
+def test_kapitel_4_im_notebook():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    for text in ("## 4. Die drei Modelle", "### 4.1", "### 4.2", "### 4.3", "Kontrollmodell", "kreisförmig",
+                 "globale"):
+        assert text in markdown
+    assert "Abstände unter 1 Punkt gelten als gleichwertig" in "\n".join(z.source for z in zellen)
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    ohne_tag = [z.source for z in zellen if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(4\.\d+)"', quelle)]
+    assert nummern == [f"4.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 2
+    gesamt = "\n".join(ohne_tag)
+    for name in ("tuning_lda", "tuning_forest", "tuning_cnn", "tuning_kontrolle"):
+        assert f'zwischenspeichern("{name}"' in gesamt
+    assert "beste = " in gesamt and "tuning_tabellen" in gesamt
