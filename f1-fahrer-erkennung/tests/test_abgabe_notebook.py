@@ -430,3 +430,96 @@ def test_hovertemplates_enthalten_keinen_python_code():
         if zelle.cell_type == "code":
             for vorlage in __import__("re").findall(r'hovertemplate="([^"]*)"', zelle.source):
                 assert "deutsche_zahl" not in vorlage and "(" not in vorlage.replace("<extra></extra>", "")
+
+
+# ---- Kapitel 3: Aufbereitung, Kontrollmerkmale, Teilungen ----
+
+def test_aufbereitung_gleich_wie_im_projekt(nb):
+    from src.aufbereitung import aufbereiten
+    from tests.kuenstliche_daten import kuenstliche_runden
+    roh = kuenstliche_runden(anzahl_rennen=6, fahrersignal=2.0)
+    pd.testing.assert_frame_equal(nb["aufbereiten"](roh).reset_index(drop=True), aufbereiten(roh).reset_index(drop=True))
+    pd.testing.assert_frame_equal(nb["aufbereiten"](roh, kraftstoff_trend=False).reset_index(drop=True),
+                                  aufbereiten(roh, kraftstoff_trend=False).reset_index(drop=True))
+
+
+def test_einzelne_aufbereitungsschritte_gleich_wie_im_projekt(nb):
+    import src.aufbereitung as projekt
+    from tests.kuenstliche_daten import kuenstliche_runden
+    roh = kuenstliche_runden(anzahl_rennen=6, fahrersignal=2.0)
+    roh["brk_mean"], roh["gear_changes"] = 0.1, 5.0
+    roh.loc[roh.index[:3], "brk_mean"] = 0.9                        # drei Runden mit Sensorausfall
+    for name in ("runden_mit_sensorausfall_entfernen", "unpassende_runden_entfernen", "gas_normieren",
+                 "rennmittel_abziehen", "rennverlauf_abziehen", "teammittel_abziehen"):
+        pd.testing.assert_frame_equal(nb[name](roh).reset_index(drop=True), getattr(projekt, name)(roh).reset_index(drop=True))
+    assert len(nb["runden_mit_sensorausfall_entfernen"](roh)) == len(roh) - 3
+    np.testing.assert_array_equal(nb["merkmalsmatrix"](roh), projekt.merkmalsmatrix(roh))
+    np.testing.assert_array_equal(nb["merkmalsmatrix"](roh, ("speed", "gear")), projekt.merkmalsmatrix(roh, ("speed", "gear")))
+    assert nb["geeignete_fahrer"](roh, 10, 2) == projekt.geeignete_fahrer(roh, 10, 2)
+
+
+def test_kontrollmatrix_nur_reifen_und_runde(nb):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden()
+    runden.loc[runden.index[:4], ["tyre_life", "lap_number"]] = np.nan
+    runden.loc[runden.index[4:6], "compound"] = "None"
+    m = nb["kontrollmatrix"](runden)
+    assert m.shape == (len(runden), 8) and not np.isnan(m).any()
+    assert (m[:, :6].sum(axis=1) == 1).all()                         # genau eine Reifenmischung je Runde
+    assert m[4, 5] == 1                                              # "None" zählt als UNKNOWN
+    sektor = runden.assign(sector1_s=runden["sector1_s"] + 50, trap_st=0.0, drs_open=1.0)
+    np.testing.assert_array_equal(nb["kontrollmatrix"](sektor), m)   # Sektorzeiten, Traps, DRS gehen nicht ein
+
+
+def test_tuning_rennen_und_teilungen_gleich_wie_im_projekt(nb):
+    import src.aufteilung as projekt_teilung
+    import src.einstellungen_waehlen as projekt_tuning
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=9, rennen_je_jahr=3)
+
+    def gleich(a, b):
+        a, b = list(a), list(b)
+        assert len(a) == len(b) > 0
+        for (training_a, test_a), (training_b, test_b) in zip(a, b):
+            np.testing.assert_array_equal(training_a, training_b)
+            np.testing.assert_array_equal(test_a, test_b)
+
+    assert nb["tuning_rennen_waehlen"](runden, je_jahr=1) == projekt_tuning.tuning_rennen_waehlen(runden, je_jahr=1)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    gleich(nb["je_rennen_ein_test"](runden), projekt_teilung.je_rennen_ein_test(runden))
+    gleich(nb["rennen_in_gruppen"](runden, 3), projekt_teilung.rennen_in_gruppen(runden, 3))
+    gleich([nb["nach_saison"](runden, [2022, 2023], 2024)], [projekt_teilung.nach_saison(runden, [2022, 2023], 2024)])
+    gleich(nb["aufteilungen_tuning"](runden, tuning), projekt_tuning.aufteilungen_tuning(runden, tuning))
+    gleich(nb["aufteilungen_bewertung"](runden, tuning), projekt_tuning.aufteilungen_bewertung(runden, tuning))
+    for _, test in nb["aufteilungen_bewertung"](runden, tuning):
+        assert not set(runden["race_id"].to_numpy()[test]) & set(tuning)       # Tuning-Rennen sind nie Testrennen
+
+
+def test_pruefe_keine_ueberschneidung_bricht_bei_gemeinsamem_rennen_ab(nb):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden()
+    zufaellig = np.arange(len(runden))
+    with pytest.raises(AssertionError):
+        nb["pruefe_keine_ueberschneidung"](runden, zufaellig[::2], zufaellig[1::2])
+
+
+def test_teamrelative_merkmale_gleich_wie_im_projekt(nb):
+    from src.aufbereitung import teamrelative_merkmale
+    from tests.kuenstliche_daten import kuenstliche_runden
+    runden = kuenstliche_runden(anzahl_rennen=4, teamsignal=1.5)
+    fahrer = ["AAA", "CCC"]
+    pd.testing.assert_frame_equal(nb["teamrelative_merkmale"](runden, fahrer), teamrelative_merkmale(runden, fahrer))
+
+
+def test_kapitel_3_im_notebook_ohne_src_import_und_mit_nummerierten_abbildungen():
+    import re
+    zellen = nbformat.read(NOTEBOOK, as_version=4).cells
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    for text in ("## 3. Aufbereitung", "Kapitel 6.1", "Kontrollmodell"):
+        assert text in markdown
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    ohne_tag = [z.source for z in zellen if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(3\.\d+)"', quelle)]
+    assert nummern == [f"3.{i}" for i in range(1, len(nummern) + 1)] and len(nummern) >= 5
+    assert "Rang der Fahrer" not in markdown and "prepared.parquet" not in "\n".join(code)
