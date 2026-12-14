@@ -1,4 +1,4 @@
-"""Rang der Fahrer (Endstand der Fahrerwertung) und die Gruppen Top 5 / Top 10 / Rest für die Farben der Abbildungen.
+"""Rang der Fahrer (Endstand der Fahrerwertung) und die Gruppen Top 4 / Top 10 / Rest für die Farben der Abbildungen.
 
 Notebook 02 schreibt data/fahrer_rang.csv; src.abbildungen.fahrer_farben liest sie.
 """
@@ -9,7 +9,7 @@ import pandas as pd
 from src.konstanten import DATENORDNER
 
 RANGDATEI = DATENORDNER / "fahrer_rang.csv"
-GRUPPEN = {"Top 5": 5, "Top 10": 10, "Rest": None}      # Obergrenze des mittleren Endstands
+GRUPPEN = {"Top 4": 4, "Top 10": 10, "Rest": None}      # letzter Platz der Gruppe in der Rangliste
 
 
 def endstaende_laden(jahre=(2022, 2023, 2024, 2025)) -> pd.DataFrame:
@@ -23,13 +23,14 @@ def endstaende_laden(jahre=(2022, 2023, 2024, 2025)) -> pd.DataFrame:
 
 
 def fahrer_rang_berechnen(endstaende: pd.DataFrame) -> pd.DataFrame:
-    """Mittlerer Endstand über die Saisons, in denen der Fahrer fuhr, und die Gruppe; nach Rang sortiert."""
+    """Mittlerer Endstand über die Saisons, in denen der Fahrer fuhr, und die Gruppe nach dem Platz in dieser Rangliste
+    (Gleichstand an einer Grenze: beide in die bessere Gruppe); nach Rang sortiert."""
     tabelle = (endstaende.groupby("driver")["position"].mean().rename("mittlerer_rang").reset_index()
                .sort_values(["mittlerer_rang", "driver"]).reset_index(drop=True))
 
-    def gruppe(rang: float) -> str:
-        return next(name for name, grenze in GRUPPEN.items() if grenze is None or rang <= grenze)
-    tabelle["gruppe"] = tabelle["mittlerer_rang"].map(gruppe)
+    def gruppe(platz: float) -> str:
+        return next(name for name, grenze in GRUPPEN.items() if grenze is None or platz <= grenze)
+    tabelle["gruppe"] = tabelle["mittlerer_rang"].rank(method="min").map(gruppe)
     return tabelle
 
 

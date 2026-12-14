@@ -1,6 +1,6 @@
 """Feste Werte und Pfade, die das ganze Projekt benutzt.
 
-Zwei Umgebungsvariablen steuern, wohin gerechnet wird (für das Bericht-Notebook und den Probelauf):
+Zwei Umgebungsvariablen steuern, wohin gerechnet wird (für den Probelauf):
 F1_ERGEBNISORDNER legt den Ergebnisordner fest (relativ zum Projektordner), F1_PROBELAUF=1 rechnet alles nur
 kurz zur Probe (jede 5. Runde, eine Einstellung je Gitter, eine Epoche) und schreibt nach results/probelauf.
 Der Ergebnisordner wird beim ersten Import festgelegt; die Variablen müssen also vorher gesetzt sein.

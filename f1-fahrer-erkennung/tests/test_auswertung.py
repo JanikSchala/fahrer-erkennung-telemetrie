@@ -1,4 +1,4 @@
-"""Auswertungen, die vorher nur in den Notebooks 02 bis 06 standen (jetzt auch im Bericht-Notebook)."""
+"""Auswertungen, die vorher nur in den Notebooks 02 bis 06 standen."""
 import numpy as np
 import pandas as pd
 import pytest

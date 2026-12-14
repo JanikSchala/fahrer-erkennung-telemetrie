@@ -1,4 +1,4 @@
-"""Auswertungen der fertigen Ergebnisse, die die Notebooks 02 bis 06 und das Bericht-Notebook gemeinsam nutzen.
+"""Auswertungen der fertigen Ergebnisse, die die Notebooks 02 bis 06 gemeinsam nutzen.
 
 Hier wird nichts Teures gerechnet und nichts gespeichert: Die Funktionen lesen Runden, Vorhersagen oder die CSVs
 aus dem Ergebnisordner und geben Tabellen zurück. Was davon gespeichert wird, entscheidet das Notebook.

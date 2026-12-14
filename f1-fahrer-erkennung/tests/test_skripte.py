@@ -69,7 +69,7 @@ def test_stufe_b_speichern_schreibt_dieselben_dateien_und_spalten(tmp_path, monk
             assert list(pd.read_csv(tmp_path / datei, nrows=0).columns) == list(pd.read_csv(echte_datei, nrows=0).columns), datei
 
 
-# --- Rechenlogik als Funktionen (Bericht-Notebook): schreiben, Fertiges überspringen, Prozesse begrenzen ---
+# --- Rechenlogik als Funktionen: schreiben, Fertiges überspringen, Prozesse begrenzen ---
 
 import importlib  # noqa: E402
 

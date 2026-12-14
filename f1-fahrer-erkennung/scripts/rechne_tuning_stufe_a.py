@@ -3,7 +3,7 @@
 Aufruf: python -m scripts.rechne_tuning_stufe_a same_race_halves|loro [modell ...] [--prozesse 8] [--nachtrag]
 
 Schreibt results/tuning_stage_a_<modus>_<modell>.csv (vorhandene bleiben, --neu-rechnen erzwingt es).
-Die Rechnung steckt in tuning_stufe_a, die auch das Bericht-Notebook aufruft.
+Die Rechnung steckt in der Funktion tuning_stufe_a.
 """
 import argparse
 import warnings

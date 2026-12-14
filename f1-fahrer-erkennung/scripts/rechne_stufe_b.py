@@ -7,7 +7,7 @@ teamrel (teamrelative Merkmale, LORO und Saison, Einstellungen aus tuning_teamre
 Je Abschnitt und Modell results/stage_b_<kennung>_<modell>.csv (eine Zeile) und für die Hauptläufe
 results/stage_b_pred_<kennung>_<modell>.csv (Vorhersage je Testrunde). Fertiges wird nicht neu gerechnet.
 Tuning-Rennen sind nie Testrennen.
-Die Rechnung je Abschnitt steckt in stufe_b_abschnitt, die auch das Bericht-Notebook aufruft.
+Die Rechnung je Abschnitt steckt in der Funktion stufe_b_abschnitt.
 Mit --mit-cnn rechnen main, season und teamrel nur das 1D-CNN (Dateien stage_b_<kennung>_cnn.csv, Einstellungen
 aus results/tuning_cnn.csv, höchstens 3 Prozesse auf einer GPU); die übrigen Modelle bleiben unberührt.
 """
