@@ -1163,3 +1163,59 @@ def test_kapitel_5_im_notebook():
         assert name not in zwischen, name
     # keine Zahl im Text ohne Rechnung: Verweise auf Ergebnisse stehen nur in f-Strings
     assert "643" not in markdown and "650" not in markdown
+
+
+def test_reifen_urteil_falsche_richtung_ist_kein_hinweis(nb):
+    # verschiedene Mischung deutlich SCHWERER als gleiche (Abstand -10 Punkte, kleine Streuung): kein Reifeneffekt
+    erwartet_hoeher, vergleich = np.full(100, 0.80), np.full(100, 0.90)
+    erwartet_hoeher[::2] += 0.01
+    erwartet_hoeher[1::2] -= 0.01
+    assert nb["reifen_urteil"](erwartet_hoeher, vergleich)["urteil"] == "kein Hinweis"
+
+
+def test_reifen_urteil_grosser_abstand_mit_grosser_streuung_ist_nicht_entscheidbar(nb):
+    erwartet_hoeher = np.array([1.0, 0.5, 1.0, 0.5, 1.0, 0.6, 1.0, 0.5, 1.0, 0.5, 1.0, 0.6])
+    vergleich = np.array([0.5, 0.9, 0.5, 0.9, 0.5, 0.9, 0.5, 0.8, 0.5, 0.9, 0.5, 0.7])
+    ergebnis = nb["reifen_urteil"](erwartet_hoeher, vergleich)
+    assert ergebnis["abstand"] >= nb["SCHWELLE_REIFEN"]
+    assert ergebnis["urteil"] == "nicht entscheidbar"
+
+
+def test_reifen_urteil_grosser_abstand_mit_kleiner_streuung_ist_hinweis(nb):
+    erwartet_hoeher = np.array([0.95, 0.93] * 50)
+    vergleich = np.array([0.85, 0.87] * 50)
+    ergebnis = nb["reifen_urteil"](erwartet_hoeher, vergleich)
+    assert ergebnis["urteil"] == "Hinweis" and ergebnis["untere"] > 0
+
+
+def test_reifen_urteil_kleiner_abstand_kleine_streuung_ist_kein_hinweis(nb):
+    erwartet_hoeher, vergleich = np.array([0.90, 0.91] * 50), np.array([0.90, 0.89] * 50)
+    assert nb["reifen_urteil"](erwartet_hoeher, vergleich)["urteil"] == "kein Hinweis"
+
+
+def test_reifen_urteil_zu_wenige_duelle_ist_nicht_entscheidbar(nb):
+    assert nb["reifen_urteil"](np.array([0.9]), np.array([0.5, 0.6]))["urteil"] == "nicht entscheidbar"
+
+
+def test_reifen_gesamturteil(nb):
+    gesamt = nb["reifen_gesamturteil"]
+    assert gesamt([]) == "zu wenige Duelle"
+    assert gesamt(["kein Hinweis", "kein Hinweis"]) == "kein Hinweis"
+    assert gesamt(["kein Hinweis", "nicht entscheidbar"]) == "nicht entscheidbar"
+    assert gesamt(["nicht entscheidbar", "Hinweis"]) == "Hinweis"
+
+
+def test_kapitel_5_gitteraussage_ist_belegt_und_keine_warnfilter_global():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    assert "kleiner und anders geschnitten" not in markdown
+    gitterzelle = [z.source for z in zellen if z.cell_type == "code" and "gitter_stufe_a(name, modus)" in z.source
+                   and "display(pd.DataFrame(gitter_zeilen))" in z.source]
+    assert len(gitterzelle) == 1 and "anzahl(GITTER[" in gitterzelle[0] and "Markdown(" in gitterzelle[0]
+    # kein globaler Warnfilter: jede Filterung steht in einem catch_warnings-Block (sonst verschwindet auch die Warnung
+    # "PNG von Abbildung ... nicht gespeichert" aus abbildung_zeigen in allen späteren Kapiteln)
+    for zelle in zellen:
+        if zelle.cell_type == "code" and re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source):
+            erste = re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source).start()
+            assert "catch_warnings()" in zelle.source[:erste], zelle.source[:80]
