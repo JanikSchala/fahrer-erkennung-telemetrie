@@ -946,3 +946,39 @@ def test_prozesse_fuer_cnn_ohne_gpu_ein_prozess(monkeypatch):
     monkeypatch.setattr(torch.cuda, "is_available", lambda: True)
     assert nb["prozesse_fuer"](cnn) == nb["GPU_PROZESSE"]
     assert nb["prozent"](0.449) == "44,9 %" and nb["punkte"](0.05) == "+5,0 Punkte" and nb["punkte"](-0.123) == "-12,3 Punkte"
+
+
+def test_teamrelatives_tuning_gleich_wie_im_projekt(nb):
+    import src.einstellungen_waehlen as projekt
+    from src.aufbereitung import teamrelative_merkmale as projekt_teamrelativ
+    runden = _runden_stufe_b()
+    fahrer = nb["geeignete_fahrer"](runden, 10)
+    tuning = nb["tuning_rennen_waehlen"](runden, je_jahr=1)
+    relativ = nb["teamrelative_merkmale"](runden, fahrer)
+    fremd_relativ = projekt_teamrelativ(runden, fahrer)
+    np.testing.assert_allclose(nb["merkmalsmatrix"](relativ), nb["merkmalsmatrix"](fremd_relativ))
+    gitter = {"max_features": ["sqrt", 0.1], "min_samples_leaf": [3, 5]}
+    eigene = nb["einstellungen_bewerten"]("forest", nb["merkmalsmatrix"](relativ), relativ["driver"].to_numpy(), relativ, tuning, gitter, 1)
+    fremde = projekt.einstellungen_bewerten("forest", nb["merkmalsmatrix"](fremd_relativ), fremd_relativ["driver"].to_numpy(),
+                                            fremd_relativ, tuning, gitter=gitter)
+    assert len(eigene) == len(fremde) == 4
+    np.testing.assert_allclose(eigene["accuracy"], fremde["accuracy"])
+    assert nb["beste_einstellung"](eigene)["min_samples_leaf"] == fremde.iloc[0]["min_samples_leaf"]
+
+
+def test_ergebnis_ergaenzen_ist_idempotent(nb):
+    alt = pd.DataFrame({"teilung": ["loro", "saison"], "model": ["lda", "lda"], "accuracy": [0.1, 0.2]})
+    neu = pd.DataFrame({"teilung": ["saison"], "model": ["lda"], "accuracy": [0.5]})
+    einmal = nb["ergebnis_ergaenzen"](alt, neu)
+    zweimal = nb["ergebnis_ergaenzen"](einmal, neu)
+    pd.testing.assert_frame_equal(einmal, zweimal)
+    assert len(einmal) == 2 and einmal.set_index("teilung").loc["saison", "accuracy"] == 0.5
+
+
+def test_kapitel_6_teamrelativ_getunt_und_ohne_unbelegte_aussagen():
+    gesamt = "\n".join(z.source for z in _zellen())
+    for name in ("tuning_teamrel_", "modelle_teamrelativ", "ergebnis_ergaenzen("):
+        assert name in gesamt
+    for text in ("nicht neu getunt", "fast immer größer", "wirkt das Leck am stärksten", "Ein Teil des Gelernten ist das Auto",
+                 "split()[0].replace"):
+        assert text not in gesamt
