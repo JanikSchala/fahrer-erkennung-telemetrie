@@ -15,3 +15,4 @@ data/cnn_probelauf/
 
 # Protokoll des CNN-Nachtlaufs auf dem Server
 cnn_nachtlauf.log
+results/abgabe_probelauf/
