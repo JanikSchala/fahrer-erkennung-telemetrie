@@ -1436,3 +1436,178 @@ def test_kapitel_7_aussagen_aus_zahlen_statt_fest():
     assert "Lieferanten 2022 bis 2025: Mercedes" not in markdown
     assert "vermutlich etwas höher" in alles and "nach Runden gewichtet läge die Erwartung etwas höher" not in alles
     assert "for lieferant in" in alles or "MOTORLIEFERANT.items()" in alles
+
+
+# ---------------------------------------------------------------- Kapitel 8: Woran erkannt wird
+
+def _runden_kapitel_8(**einstellungen):
+    from tests.kuenstliche_daten import kuenstliche_runden
+    standard = dict(anzahl_rennen=6, fahrersignal=1.0, teamsignal=0.5, runden_je_fahrer=8)
+    return kuenstliche_runden(**{**standard, **einstellungen})
+
+
+def test_wichtigkeit_je_abschnitt_gleich_wie_im_projekt(nb):
+    import src.interpretation as projekt
+    wichtigkeiten = np.random.default_rng(0).random(1605)
+    pd.testing.assert_frame_equal(nb["wichtigkeit_je_abschnitt"](wichtigkeiten), projekt.wichtigkeit_je_abschnitt(wichtigkeiten))
+
+
+def test_lda_projektion_gleich_wie_im_projekt(nb):
+    import src.interpretation as projekt
+    runden = _runden_kapitel_8(fahrersignal=2.0)
+    merkmale, fahrer = nb["merkmalsmatrix"](runden), runden["driver"].to_numpy()
+    eigen, anteile = nb["lda_projektion"](merkmale, fahrer)
+    fremd, fremde_anteile = projekt.lda_projektion(merkmale, fahrer)
+    np.testing.assert_allclose(eigen, fremd, atol=1e-10)
+    np.testing.assert_allclose(anteile, fremde_anteile, atol=1e-12)
+
+
+def test_streuung_nach_ebene_gleich_wie_im_projekt(nb):
+    import src.interpretation as projekt
+    runden = _runden_kapitel_8()
+    spalten = ["speed_000", "throttle_100", "thr_mean", "brk_mean"]
+    eigen = nb["streuung_nach_ebene"](runden, spalten)
+    pd.testing.assert_frame_equal(eigen, projekt.streuung_nach_ebene(runden, spalten))
+    np.testing.assert_allclose(eigen[["team", "driver", "lap"]].sum(axis=1), 1.0)
+
+
+def test_hat_team_gewechselt_gleich_wie_im_projekt(nb):
+    import src.stufe_c as projekt
+    runden = _runden_kapitel_8(wechsel={"AAA": ("T2", 3)})
+    test = runden[runden["year"] == 2023]
+    vorher = runden[runden["year"] < 2023]
+    np.testing.assert_array_equal(nb["hat_team_gewechselt"](test, vorher, 2023), projekt.hat_team_gewechselt(test, vorher, 2023))
+    assert nb["hat_team_gewechselt"](test, vorher, 2023).any()
+
+
+class _Stellvertreter:
+    """Ein Modell mit festen Wahrscheinlichkeiten, nur für die Wahl im Team."""
+
+    def __init__(self, klassen, wahrscheinlichkeiten):
+        self.classes_ = np.array(klassen)
+        self._wahrscheinlichkeiten = np.array(wahrscheinlichkeiten, dtype=float)
+
+    def predict_proba(self, X):
+        return self._wahrscheinlichkeiten
+
+
+def test_wahl_im_team_nur_mit_bekannten_kollegen(nb):
+    modell = _Stellvertreter(["AAA", "CCC"], [[0.6, 0.4], [0.2, 0.8]])
+    wahr = np.array(["AAA", "AAA"])
+    kollegen = [["AAA", "BBB"], ["AAA", "CCC"]]       # BBB kennt das Modell nicht
+    vorhergesagt, im_team, anzahl = nb["_vorhersagen_im_team"](modell, None, wahr, kollegen)
+    assert vorhergesagt.tolist() == ["AAA", "CCC"]
+    assert im_team[0] is None and anzahl[0] == 1       # nur ein bekannter Fahrer im Team: keine Wahl
+    assert im_team[1] == "CCC" and anzahl[1] == 2
+    zeile = nb["_pruefung_zeile"]("loro", "basis", wahr, vorhergesagt, im_team, anzahl)
+    assert zeile["n_in_team"] == 1 and zeile["accuracy_in_team"] == 0.0
+    assert zeile["chance_in_team"] == 0.5 and zeile["n_test"] == 2
+
+
+def test_wahl_im_team_zaehlt_nicht_wenn_der_wahre_fahrer_unbekannt_ist(nb):
+    modell = _Stellvertreter(["BBB", "CCC"], [[0.6, 0.4]])
+    _, im_team, anzahl = nb["_vorhersagen_im_team"](modell, None, np.array(["AAA"]), [["AAA", "BBB", "CCC"]])
+    assert im_team[0] is None and anzahl[0] == 2
+
+
+def test_cnn_pruefungen_zeilen_und_gruppen(nb):
+    runden = _runden_kapitel_8(fahrersignal=3.0, wechsel={"AAA": ("T2", 3)})
+    einstellungen = dict(breite=1, epochen=1, verschiebung=3, geraet="cpu")
+    tuning = ["2022-01", "2023-01"]
+    tabelle = nb["cnn_pruefungen"](runden, tuning, einstellungen, saisontest_jahre=(2023,))
+    assert list(tabelle.columns[:5]) == ["check", "variant", "accuracy", "accuracy_in_team", "n_test"]
+    loro = tabelle[tabelle["check"] == "loro"].set_index("variant")
+    assert list(loro.index) == ["basis", "geglaettet", "ohne_speed", "ohne_throttle", "ohne_brake", "ohne_gear"]
+    nicht_tuning = runden[~runden["race_id"].isin(tuning)]
+    assert (loro["n_test"] == len(nicht_tuning)).all()          # Tuning-Rennen sind nie Testrennen
+    assert loro["accuracy"].between(0, 1).all() and (loro["chance"] == 0.25).all()
+    saison = tabelle[tabelle["check"] == "season_switch"].set_index("variant")
+    assert list(saison.index) == ["basis_same_team", "basis_new_team"]
+    test_2023 = nicht_tuning[nicht_tuning["year"] == 2023]
+    assert saison["n_test"].sum() == len(test_2023)
+    assert saison.loc["basis_new_team", "n_test"] == int(((test_2023["driver"] == "AAA") & (test_2023["team"] == "T2")).sum())
+    nb["cnn_pruefungen"](runden, tuning, einstellungen, saisontest_jahre=(2023,)).pipe(
+        lambda zweite: pd.testing.assert_frame_equal(zweite, tabelle))      # gleicher Startwert, gleiche Zahlen
+
+
+def test_cnn_pruefungen_ohne_wechsler_hat_keine_neue_team_zeile_und_laesst_sich_speichern(nb, tmp_path):
+    runden = _runden_kapitel_8(fahrersignal=3.0)
+    tabelle = nb["cnn_pruefungen"](runden, ["2022-01"], dict(breite=1, epochen=1, verschiebung=3, geraet="cpu"),
+                                   saisontest_jahre=(2023, 2025))
+    saison = tabelle[tabelle["check"] == "season_switch"]
+    assert saison["variant"].tolist() == ["basis_same_team"]     # 2025 gibt es nicht, kein Wechsler: keine Zeilen für leere Gruppen
+    tabelle.to_parquet(tmp_path / "x.parquet")                    # parquet-fähig (R2)
+    pd.testing.assert_frame_equal(pd.read_parquet(tmp_path / "x.parquet"), tabelle)
+
+
+def test_saliency_rechnen_hat_vier_kanaele_und_400_punkte(nb):
+    runden = _runden_kapitel_8(fahrersignal=3.0)
+    tabelle = nb["saliency_rechnen"](runden, ["2023-02"], dict(breite=1, epochen=1, verschiebung=3, geraet="cpu"))
+    assert list(tabelle.columns) == ["point", "speed", "throttle", "brake", "gear"] and len(tabelle) == 400
+    assert (tabelle[["speed", "throttle", "brake", "gear"]].to_numpy() >= 0).all()
+
+
+def test_wichtigkeit_rechnen_drei_ziele_summieren_zu_eins(nb):
+    runden = _runden_kapitel_8(fahrersignal=2.0, teamsignal=1.0)
+    relativ = nb["teamrelative_merkmale"](runden, ["AAA", "BBB", "CCC", "DDD"])
+    tabelle = nb["wichtigkeit_rechnen"](runden, relativ, {"max_features": 0.05, "min_samples_leaf": 3}, baeume=10)
+    assert list(tabelle.columns) == ["channel", "position", "importance_driver", "importance_team", "importance_teamrel"]
+    assert len(tabelle) == 1605
+    np.testing.assert_allclose(tabelle[["importance_driver", "importance_team", "importance_teamrel"]].sum().to_numpy(), 1.0)
+
+
+def test_anteil_durch_gruppen(nb):
+    achsen = pd.DataFrame({"z1": [0.0, 0.0, 5.0, 5.0], "z2": [1.0, 1.0, -3.0, -3.0]}, index=list("abcd"))
+    anteil, zufall = nb["anteil_durch_gruppen"](achsen, pd.Series(["x", "x", "y", "y"], index=achsen.index))
+    assert anteil == pytest.approx(1.0) and 0.0 < zufall < 0.8
+
+
+def test_streuung_zusammenfassen_hat_kennzahlen_und_kanaele(nb):
+    tabelle = nb["streuung_zusammenfassen"](_runden_kapitel_8())
+    assert tabelle["name"].tolist() == list(nb["KENNZAHLEN"]) + list(nb["KANAELE"])
+    assert tabelle["art"].tolist() == ["Kennzahl"] * 5 + ["Kanal"] * 4
+    np.testing.assert_allclose(tabelle[["team", "driver", "lap"]].sum(axis=1), 1.0)
+
+
+def test_kapitel_8_im_notebook():
+    import re
+    zellen = _zellen()
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    for text in ("## 8. Woran erkannt wird", "### 8.1", "### 8.2", "### 8.3", "### 8.4", "### 8.5", "### 8.6", "### 8.7",
+                 "Verschiebungsinvarianz", "Gradient × Eingabe", "lokale Erklärung", "Verteilungsverschiebung"):
+        assert text in markdown, text
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 8.")]
+    assert len(kopf) == 1
+    kapitel = zellen[kopf[0]:]
+    ohne_tag = [z.source for z in kapitel if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])]
+    nummern = [n for quelle in ohne_tag for n in re.findall(r'abbildung_zeigen\(\w+, "(8\.\d+)"', quelle)]
+    assert nummern == [f"8.{i}" for i in range(1, len(nummern) + 1)] and 4 <= len(nummern) <= 6
+    gesamt = "\n".join(ohne_tag)
+    for name in ("zwischenspeichern(\"interpretation_wichtigkeit\"", "zwischenspeichern(\"interpretation_streuung\"",
+                 "zwischenspeichern(\"interpretation_lda\"", "zwischenspeichern(\"interpretation_saliency\"",
+                 "zwischenspeichern(\"cnn_pruefungen\"", "beste[\"forest\"]", "beste[\"cnn\"]",
+                 "MOTORLIEFERANT"):
+        assert name in gesamt, name
+    funktionen = "\n".join(z.source for z in zellen[:kopf[0]] if z.cell_type == "code" and "funktionen" in z.metadata.get("tags", []))
+    for name in ("def wichtigkeit_je_abschnitt", "def lda_projektion", "def streuung_nach_ebene", "def cnn_pruefungen",
+                 "def saliency_rechnen", "def wichtigkeit_rechnen", "def hat_team_gewechselt", "def _vorhersagen_im_team"):
+        assert name in funktionen, name
+    code = [z.source for z in zellen if z.cell_type == "code"]
+    assert not any(re.search(r"^\s*(from|import) src\b", quelle, re.M) for quelle in code)
+    for zelle in kapitel:
+        if zelle.cell_type == "code" and re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source):
+            erste = re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source).start()
+            assert "catch_warnings()" in zelle.source[:erste]
+    # Zahlen im Text kommen aus Code: Kennzahlen aus dem Altnotebook stehen nicht im Markdown
+    for zahl in ("37 bis 41 %", "72 %", "89 %", "38 %", "16 %"):
+        assert zahl not in markdown, zahl
+
+
+def test_kapitel_8_formulierungen_aus_zahlen_statt_fest():
+    zellen = _zellen()
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 8.")][0]
+    kapitel = "\n".join(z.source for z in zellen[kopf:])
+    assert "relativ am wenigsten vom Auto" in kapitel and "größte Verhältnis" in kapitel
+    assert "am ehesten Fahrer" not in kapitel and "Die Bremse ist am ehesten" not in kapitel
+    assert "was das Netz nutzt" in kapitel          # Abfall misst nicht nur das, was das Netz nutzt
+    assert "Vermutung" in kapitel
