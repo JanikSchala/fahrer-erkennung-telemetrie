@@ -1401,3 +1401,38 @@ def test_stufe_c_lauf_ohne_wechsler_im_test_speichert_leere_tabelle_lesbar(tmp_p
     erste = nb["stufe_c_lauf"]("lda", runden, modell, mindestrunden=10, nie_testen=alle_neuen)
     zweite = nb["stufe_c_lauf"]("lda", runden, modell, mindestrunden=10, nie_testen=alle_neuen)
     assert erste.empty and zweite.empty and "share_as_driver" in zweite.columns
+
+
+# ---------------------------------------------------------------- Kapitel 7, Fix-Runde 1
+
+def test_probelauf_rechnet_hoechstens_drei_wechsel_voll_lauf_alle(nb):
+    probe = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    assert probe["HOECHSTENS_WECHSEL_C"] == 3
+    assert nb["HOECHSTENS_WECHSEL_C"] is None
+
+
+def test_stufe_c_rechnen_begrenzt_die_zahl_der_wechsel(nb):
+    runden = _runden_stufe_c(wechsel={"AAA": ("T2", 3), "CCC": ("T1", 4)})
+    modell = nb["modelle_erzeugen"]()["lda"]
+    alle = nb["stufe_c_rechnen"](runden, "lda", mindestrunden=10, modell=modell)
+    erster = nb["stufe_c_rechnen"](runden, "lda", mindestrunden=10, modell=modell, hoechstens_wechsel=1)
+    assert alle["driver"].tolist() == ["AAA", "CCC"] and erster["driver"].tolist() == ["AAA"]
+    pd.testing.assert_frame_equal(erster, alle.iloc[:1])
+
+
+def test_probelauf_nie_testen_beachtet_die_begrenzung(nb):
+    runden = _runden_stufe_c(wechsel={"AAA": ("T2", 3), "CCC": ("T1", 4)})
+    nie_testen = nb["probelauf_nie_testen"](runden, [], mindestrunden=10, hoechstens_wechsel=1)
+    assert sorted(set(runden["race_id"]) - set(nie_testen)) == ["2023-01"]
+
+
+def test_kapitel_7_aussagen_aus_zahlen_statt_fest():
+    zellen = _zellen()
+    alles = "\n".join(z.source for z in zellen)
+    markdown = "\n".join(z.source for z in zellen if z.cell_type == "markdown")
+    assert "erklären den Abfall vermutlich nicht allein" not in alles
+    assert "ändern sich dabei nicht" not in alles
+    assert "senkt den Anteil" not in alles
+    assert "Lieferanten 2022 bis 2025: Mercedes" not in markdown
+    assert "vermutlich etwas höher" in alles and "nach Runden gewichtet läge die Erwartung etwas höher" not in alles
+    assert "for lieferant in" in alles or "MOTORLIEFERANT.items()" in alles
