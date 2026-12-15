@@ -1611,3 +1611,36 @@ def test_kapitel_8_formulierungen_aus_zahlen_statt_fest():
     assert "am ehesten Fahrer" not in kapitel and "Die Bremse ist am ehesten" not in kapitel
     assert "was das Netz nutzt" in kapitel          # Abfall misst nicht nur das, was das Netz nutzt
     assert "Vermutung" in kapitel
+
+
+def _zwischenfazit_8(nb, verlust_glaetten, saliency_verteilt, alle_unter_1, einseitig=False):
+    from IPython.display import Markdown
+    zelle = [z for z in _zellen() if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])][-1].source
+    ausgabe = []
+    kanaele = list(nb["KANAELE"])
+    namen = [nb["KANALNAMEN"][k] for k in kanaele]
+    je_kanal = pd.DataFrame({"Fahrer": [0.25] * 4, "Team": [0.25] * 4}, index=namen)
+    verhaeltnis = pd.Series([1.0, 0.9, 0.8, 0.7], index=namen)
+    abdeck = pd.DataFrame({"accuracy": [0.2, 0.3, 0.3, 0.3]}, index=[f"ohne_{k}" for k in kanaele])
+    raum = dict(nb, display=lambda objekt: ausgabe.append(objekt.data), Markdown=Markdown, kanalzeilen=namen, je_kanal=je_kanal,
+                groesster_anteil={"Fahrer": namen[0], "Team": namen[0]}, auto_am_wenigsten=namen[0], auto_am_meisten=namen[3],
+                verhaeltnis_kanal=verhaeltnis, verhaeltnis_je_merkmal=pd.Series([0.2, 0.5] if alle_unter_1 else [0.2, 1.5]),
+                abstand_zum_team=0.5, abstand_zum_feld=1.0, anteil_lieferant=0.7, anteil_zufall=0.3,
+                basis_cnn=pd.Series({"accuracy": 0.3, "chance": 0.05}),
+                loro_cnn=pd.DataFrame({"accuracy": [0.3 - verlust_glaetten]}, index=["geglaettet"]),
+                schlimmster_kanal="Geschwindigkeit", abdeck_zeilen=abdeck, verlust_glaetten=verlust_glaetten,
+                verlust_abdecken=0.3 - abdeck["accuracy"], saison_zeilen={}, reihenfolge_saliency=kanaele,
+                saliency_anteile=pd.Series([0.4, 0.3, 0.2, 0.1], index=kanaele), saliency_verteilt=saliency_verteilt)
+    exec(compile(zelle, "<zwischenfazit>", "exec"), raum)
+    return "\n".join(ausgabe)
+
+
+def test_zwischenfazit_8_richtung_und_bedingungen_folgen_den_zahlen(nb):
+    steigt = _zwischenfazit_8(nb, verlust_glaetten=-0.03, saliency_verteilt=False, alle_unter_1=False)
+    assert "fällt sie beim Glätten" not in steigt and "liegt sie beim Glätten" in steigt
+    assert "konzentriert sich auf einzelne Teile" in steigt and "verteilt sich über die Runde" not in steigt
+    assert "Nicht alle Merkmale" in steigt and "passt zu einem starken Anteil des Autos" not in steigt
+    faellt = _zwischenfazit_8(nb, verlust_glaetten=0.2, saliency_verteilt=True, alle_unter_1=True)
+    assert "fällt sie beim Glätten" in faellt and "verteilt sich über die Runde" in faellt
+    assert "passt zu einem starken Anteil des Autos, beweist ihn aber nicht" in faellt
+    assert "ist Auto" not in faellt and "ist Auto" not in steigt
