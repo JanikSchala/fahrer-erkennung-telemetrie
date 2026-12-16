@@ -14,6 +14,35 @@ pytest -q
 
 Modelle: L1- und L2-Regression, LDA, KNN, Entscheidungsbaum, Random Forest (scikit-learn) und ein 1D-CNN (Faltungsnetz, PyTorch, `src/cnn.py`) als scikit-learn-Modell. Das CNN trainiert nur auf dem Server mit GPU; torch steht deshalb in einer eigenen Datei `requirements-cnn.txt`. Die Notebooks lesen nur fertige Ergebnisse und laufen ohne torch.
 
+## Abgabe: das Notebook
+
+Der Einstieg ist **`notebooks/ML_proF1_Schala_Janik.ipynb`**. Es ist das eigenständige Abgabe-Notebook: von den Daten (Kapitel 2) über Aufbereitung, die drei Modelle LDA, Random Forest und 1D-CNN (Kapitel 3 bis 4), die drei Stufen (5 bis 7) und die Interpretation (8) bis zum Fazit (9). Es importiert nichts aus `src/`. Die alten Detailnotebooks 01 bis 08 liegen als Archiv in `notebooks/alt/` (unten beschrieben).
+
+Gesteuert wird es über Umgebungsvariablen:
+
+| Variable | Wirkung |
+|---|---|
+| `ABGABE_PROBELAUF=1` | kurzer Probelauf (jede 5. Runde, kleine Gitter, eine CNN-Epoche, wenige Wechsel); schreibt nach `results/abgabe_probelauf/`, nie nach `results/abgabe/` |
+| `ABGABE_ERGEBNISORDNER=<pfad>` | anderer Ergebnisordner (Zwischenergebnisse als `*.parquet`, Abbildungen als PNG in `<ordner>/figures/`) |
+| `ABGABE_NEU_RECHNEN=1` | Zwischenergebnisse ignorieren und alles neu rechnen |
+| `ABGABE_EXTRAKTION=1` | fehlende Rennen aus FastF1 nachladen (Netz und F1-Konto nötig); ohne Schalter werden die Dateien in `data/features/` gelesen |
+| `ABGABE_PROJEKTORDNER=<pfad>` | Projektordner, falls das Notebook nicht in `notebooks/` liegt |
+
+Probelauf am Laptop (auf einem Mac ohne GPU etwa 25 Minuten ohne vorhandene Zwischenergebnisse):
+
+```bash
+ABGABE_PROBELAUF=1 .venv/bin/jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=-1 \
+  --output-dir /tmp --output abgabe_probelauf.ipynb notebooks/ML_proF1_Schala_Janik.ipynb
+```
+
+Voller Lauf auf dem Server (aus dem Projektordner, in `tmux`, Einzelheiten in [server.md](server.md)):
+
+```bash
+jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=-1 --inplace notebooks/ML_proF1_Schala_Janik.ipynb
+```
+
+Der Lauf ist fortsetzbar: Fertige Zwischenergebnisse in `results/abgabe/` werden gelesen, ein Abbruch kostet nur den laufenden Schritt. Ohne CUDA läuft das CNN ohne Änderung auf der CPU (dann deutlich langsamer).
+
 ## Daten ziehen
 
 ```bash
@@ -40,9 +69,9 @@ python -m src.extraktion --abstaende --jahre 2018 2019 2020 2021 --zielordner da
 
 Für die schweren Läufe (Stufe B, das 1D-CNN auf einer GPU) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
 
-## Reihenfolge der Notebooks
+## Archiv: die alten Notebooks (`notebooks/alt/`)
 
-Die Notebooks 01 bis 08 bauen aufeinander auf:
+Die Notebooks 01 bis 08 liegen unverändert in `notebooks/alt/` als Referenz. Sie bestimmen den Projektordner als Elternordner des Arbeitsordners und laufen deshalb nur, wenn man sie zuvor nach `notebooks/` zurückkopiert. Sie bauen aufeinander auf:
 
 | Notebook | Inhalt |
 |---|---|
@@ -58,7 +87,7 @@ Die Notebooks 01 bis 08 bauen aufeinander auf:
 02 muss vor den übrigen laufen (es schreibt die aufbereiteten Daten). 05 schreibt `results/stage_c.csv` und `results/stage_c_rest.csv`, die 07 liest. Ausführen, z. B. alle der Reihe nach:
 
 ```bash
-cd notebooks
+cp notebooks/alt/0*.ipynb notebooks/ && cd notebooks
 for nb in 0*.ipynb; do ../.venv/bin/jupyter nbconvert --to notebook --execute --inplace "$nb"; done
 ```
 

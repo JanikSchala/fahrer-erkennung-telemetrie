@@ -1615,7 +1615,7 @@ def test_kapitel_8_formulierungen_aus_zahlen_statt_fest():
 
 def _zwischenfazit_8(nb, verlust_glaetten, saliency_verteilt, alle_unter_1, einseitig=False):
     from IPython.display import Markdown
-    zelle = [z for z in _zellen() if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", [])][-1].source
+    zelle = [z for z in _zellen() if z.cell_type == "code" and "kanal_groesster_anteil_fahrer" in z.source][-1].source
     ausgabe = []
     kanaele = list(nb["KANAELE"])
     namen = [nb["KANALNAMEN"][k] for k in kanaele]
@@ -1644,3 +1644,151 @@ def test_zwischenfazit_8_richtung_und_bedingungen_folgen_den_zahlen(nb):
     assert "fällt sie beim Glätten" in faellt and "verteilt sich über die Runde" in faellt
     assert "passt zu einem starken Anteil des Autos, beweist ihn aber nicht" in faellt
     assert "ist Auto" not in faellt and "ist Auto" not in steigt
+
+
+# ---------------------------------------------------------------- Kapitel 9: Übersicht und Urteil
+
+_MODELLE_9 = ("lda", "forest", "cnn")
+_NAMEN_9 = {"lda": "LDA", "forest": "Random Forest", "cnn": "1D-CNN", "kontrolle": "Kontrollmodell"}
+
+
+def _tabellen_9(fahrer=0.40, team=0.70, im_team=0.80, relativ=0.10, selbst=0.10, kollege=0.40, mit_c=True, mit_relativ=True, stufe_a=0.75):
+    """Künstliche Ergebnisse im Format der Kapitel 5 bis 7 (je Modell dieselben Werte)."""
+    zeilen = []
+    for modell in _MODELLE_9 + ("kontrolle",):
+        zeilen.append(dict(teilung="loro", model=modell, accuracy=fahrer, chance=0.05, team_accuracy=team, team_chance=0.10,
+                           top3=0.6, top3_chance=0.15, within_team_accuracy=im_team, within_team_chance=0.5))
+        zeilen.append(dict(teilung="saison", model=modell, accuracy=fahrer - 0.05, chance=0.06, team_accuracy=team, team_chance=0.10,
+                           top3=0.5, top3_chance=0.15, within_team_accuracy=im_team, within_team_chance=0.5))
+        if mit_relativ:
+            zeilen.append(dict(teilung="teamrelativ", model=modell, accuracy=relativ, chance=0.05, team_accuracy=0.2, team_chance=0.10,
+                               top3=0.2, top3_chance=0.15, within_team_accuracy=0.6, within_team_chance=0.5))
+    ergebnis_b = pd.DataFrame(zeilen)
+    wert_a = pd.DataFrame({"mean_acc": [stufe_a] * 6}, index=pd.MultiIndex.from_product([["same_race_halves", "loro"], _MODELLE_9],
+                                                                                    names=["mode", "model"]))
+    mittel_c = (pd.DataFrame({"share_as_driver": selbst, "share_as_new_team_driver": kollege, "chance": 0.06}, index=list(_MODELLE_9))
+                if mit_c else pd.DataFrame(columns=["share_as_driver", "share_as_new_team_driver", "chance"]))
+    return ergebnis_b, wert_a, mittel_c
+
+
+def test_uebersicht_hat_alle_stufen_modelle_und_zufall(nb):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9()
+    tabelle = nb["uebersicht_bauen"](ergebnis_b, wert_a, mittel_c, _MODELLE_9)
+    assert list(tabelle.columns) == ["Stufe", "Maß", "Zufall", "lda", "forest", "cnn", "kontrolle"]
+    zeile = lambda stufe, mass: tabelle[(tabelle["Stufe"] == stufe) & (tabelle["Maß"] == mass)].iloc[0]
+    assert zeile("A", "Rennhälfte")["lda"] == 0.75 and zeile("A", "Rennhälfte")["Zufall"] == pytest.approx(0.5)
+    assert zeile("A", "Leave-one-race-out")["cnn"] == 0.75
+    assert zeile("B", "Fahrer, Leave-one-race-out")["forest"] == pytest.approx(0.40) and zeile("B", "Fahrer, Leave-one-race-out")["Zufall"] == pytest.approx(0.05)
+    assert zeile("B", "Team, Leave-one-race-out")["Zufall"] == pytest.approx(0.10)
+    assert zeile("B", "Wahl im Team, Leave-one-race-out")["lda"] == 0.80
+    assert zeile("B", "Fahrer, Saison-Split 2025")["lda"] == pytest.approx(0.35)
+    assert zeile("B", "Fahrer, teamrelativ")["cnn"] == 0.10
+    assert zeile("C", "als er selbst im neuen Team")["lda"] == 0.10 and zeile("C", "als er selbst im neuen Team")["Zufall"] == pytest.approx(0.06)
+    assert zeile("C", "als neuer Teamkollege")["forest"] == 0.40
+    # Das Kontrollmodell gibt es nur in Stufe B; sonst bleibt die Zelle leer
+    assert zeile("B", "Fahrer, Leave-one-race-out")["kontrolle"] == 0.40
+    assert pd.isna(zeile("A", "Rennhälfte")["kontrolle"]) and pd.isna(zeile("C", "als neuer Teamkollege")["kontrolle"])
+
+
+def test_uebersicht_ohne_stufe_c_und_ohne_teamrelativ_laesst_zeilen_weg(nb):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9(mit_c=False, mit_relativ=False)
+    tabelle = nb["uebersicht_bauen"](ergebnis_b, wert_a, mittel_c, _MODELLE_9)
+    assert "C" not in set(tabelle["Stufe"])
+    assert "Fahrer, teamrelativ" not in set(tabelle["Maß"])
+
+
+def _belege_9(**werte):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9(**werte)
+    return {beleg["name"]: beleg for beleg in
+            funktionen_laden()["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9)}
+
+
+def test_belege_auto_wenn_zahlen_es_zeigen():
+    belege = _belege_9()      # Teamrelativ 10 % statt 40 %, neues Team 10 %, Kollege vorn, viele Fehler im richtigen Team
+    assert belege["Fehler im richtigen Team"]["gilt"] is True
+    assert belege["Teamrelativ fällt"]["gilt"] is True
+    assert belege["Im neuen Team fällt"]["gilt"] is True
+    assert belege["Neuer Teamkollege vorn"]["gilt"] is True
+    assert belege["Fahrer unter allen über Zufall"]["gilt"] is True and belege["Wahl im Team über Zufall"]["gilt"] is True
+    assert all(trifft for trifft, _ in belege["Teamrelativ fällt"]["je_modell"].values())
+    assert "LDA" in belege["Teamrelativ fällt"]["je_modell"]["lda"][1]
+
+
+def test_belege_gegenzweig_wenn_zahlen_es_nicht_zeigen():
+    belege = _belege_9(fahrer=0.40, team=0.41, relativ=0.39, selbst=0.38, kollege=0.01)
+    assert belege["Teamrelativ fällt"]["gilt"] is False
+    assert belege["Im neuen Team fällt"]["gilt"] is False
+    assert belege["Neuer Teamkollege vorn"]["gilt"] is False
+    assert belege["Fehler im richtigen Team"]["gilt"] is False       # (0,41-0,40)/(1-0,40) liegt unter dem Erwarteten
+
+
+def test_belege_ohne_daten_sind_nicht_pruefbar():
+    belege = _belege_9(mit_c=False, mit_relativ=False)
+    assert belege["Teamrelativ fällt"]["gilt"] is None
+    assert belege["Im neuen Team fällt"]["gilt"] is None and belege["Neuer Teamkollege vorn"]["gilt"] is None
+    assert belege["Fehler im richtigen Team"]["gilt"] is True
+
+
+def test_beleg_gilt_nur_bei_mehrheit_der_modelle(nb):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9()
+    mittel_c.loc["cnn", ["share_as_driver"]] = 0.39       # nur das CNN fällt nicht ab: 2 von 3 genügen
+    beleg = {b["name"]: b for b in nb["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9)}["Im neuen Team fällt"]
+    assert beleg["gilt"] is True and beleg["je_modell"]["cnn"][0] is False
+    mittel_c.loc["forest", ["share_as_driver"]] = 0.39
+    beleg = {b["name"]: b for b in nb["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9)}["Im neuen Team fällt"]
+    assert beleg["gilt"] is False
+
+
+def _urteil(nb, **werte):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9(**werte)
+    return nb["fazit_urteil"](nb["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9))
+
+
+def test_urteil_beides_aber_vor_allem_das_auto_nur_wenn_belege_es_tragen(nb):
+    assert _urteil(nb)["antwort"] == "beides, aber vor allem das Auto"
+    # Nur Stufe B spricht fürs Auto (Stufe C fehlt): zwei prüfbare Belege, beide treffen
+    assert _urteil(nb, mit_c=False)["antwort"] == "beides, aber vor allem das Auto"
+
+
+def test_urteil_gegentexte(nb):
+    teils = _urteil(nb, relativ=0.39, kollege=0.01)        # Fehler im Team trifft, Stufe C und teamrelativ nicht
+    assert teils["antwort"] == "beides, aber das Auto ist nur teilweise belegt"
+    assert "vor allem das Auto" not in teils["satz"].replace("„vor allem das Auto“", "")
+    kein_auto = _urteil(nb, team=0.41, relativ=0.39, selbst=0.38, kollege=0.01)
+    assert kein_auto["antwort"] == "vor allem der Fahrer"
+    kein_fahrer = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.5, stufe_a=0.5)
+    assert kein_fahrer["antwort"] == "vor allem das Auto, der Fahrer ist kaum erkennbar"
+    eingeschraenkt = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.5)       # Stufe A trifft noch
+    assert eingeschraenkt["antwort"] == "vor allem das Auto, der Fahrer ist nur eingeschränkt erkennbar"
+    nichts = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.07, relativ=0.06, selbst=0.06, kollege=0.01)
+    assert nichts["antwort"] == "keine klare Antwort"
+
+
+def test_kapitel_9_im_notebook():
+    import re
+    zellen = _zellen()
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 9.")]
+    assert len(kopf) == 1
+    kapitel = zellen[kopf[0]:]
+    markdown = "\n".join(z.source for z in kapitel if z.cell_type == "markdown")
+    for text in ("### 9.1", "### 9.2", "### 9.3", "### 9.4", "Tuning", "verschachtelt", "Rennmittel", "teamrelativ", "nicht unabhängig",
+                 "Diskriminanzanalyse", "Bagging", "Kreuzvalidierung", "PCA", "Faltung"):
+        assert text in markdown + "\n".join(z.source for z in kapitel if z.cell_type == "code"), text
+    code = "\n".join(z.source for z in kapitel if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", []))
+    for name in ("uebersicht_bauen(", "fazit_belege(", "fazit_urteil(", "wechselzahl_c", "abbildung_zeigen(abbildung, \"9.1\""):
+        assert name in code, name
+    funktionen = "\n".join(z.source for z in zellen[:kopf[0] + 20] if z.cell_type == "code" and "funktionen" in z.metadata.get("tags", []))
+    for name in ("def uebersicht_bauen", "def fazit_belege", "def fazit_urteil"):
+        assert name in funktionen, name
+    # Zahlen stehen nicht fest im Markdown (keine Prozentwerte, keine feste Wechselzahl)
+    assert not re.search(r"\d+(,\d+)? ?%", markdown)
+    assert "neun Wechsel" not in markdown + code and "9 Wechsel" not in markdown + code
+    assert not any(re.search(r"^\s*(from|import) src\b", z.source, re.M) for z in kapitel if z.cell_type == "code")
+
+
+def test_kapitel_8_restpunkte_formulierung():
+    zellen = _zellen()
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 8.")][0]
+    kapitel = "\n".join(z.source for z in zellen[kopf:kopf + 40])
+    assert "Das Netz stützt sich auf den groben Verlauf" not in kapitel
+    assert "bei so wenigen Runden gilt er nicht als Unterschied" not in kapitel
