@@ -1821,3 +1821,95 @@ def test_kapitel_8_restpunkte_formulierung():
     kapitel = "\n".join(z.source for z in zellen[kopf:kopf + 40])
     assert "Das Netz stützt sich auf den groben Verlauf" not in kapitel
     assert "bei so wenigen Runden gilt er nicht als Unterschied" not in kapitel
+
+
+# --- Task 10: Abgleich gegen die bisherigen Ergebnisse (scripts/abgabe_abgleich.py) ---
+import math
+import pandas as pd
+import pytest
+from scripts import abgabe_abgleich
+from scripts.abgabe_abgleich import ALT, abgleich
+SPALTEN = ["groesse", "modell", "soll", "ist", "differenz", "toleranz", "ok"]
+B_LORO = "Stufe B LORO Fahrer"
+
+
+def _stufe_b(accuracy: float) -> pd.DataFrame:
+    return pd.DataFrame([{"model": "lda", "split": "loro", "accuracy": accuracy, "team_accuracy": 0.5, "top3": 0.7, "chance": 0.04}])
+
+
+def _zeile(tabelle: pd.DataFrame, groesse: str, modell: str) -> pd.Series:
+    zeilen = tabelle[(tabelle.groesse == groesse) & (tabelle.modell == modell)]
+    assert len(zeilen) == 1
+    return zeilen.iloc[0]
+
+
+def test_abgleich_markiert_abweichung(tmp_path):
+    alt, neu = tmp_path / "alt", tmp_path / "neu"
+    alt.mkdir(), neu.mkdir()
+    _stufe_b(0.4485).to_csv(alt / "stage_b_loro_lda.csv", index=False)
+    _stufe_b(0.4490).to_parquet(neu / "stufe_b_loro_lda.parquet")          # 0,05 Punkte daneben: passt
+    _stufe_b(0.4485).to_csv(alt / "stage_b_loro_forest.csv", index=False)
+    _stufe_b(0.4700).to_parquet(neu / "stufe_b_loro_forest.parquet")       # 2 Punkte daneben: Abweichung
+    tabelle = abgleich(neu, alt)
+    assert list(tabelle.columns) == SPALTEN
+    lda = _zeile(tabelle, B_LORO, "lda")
+    assert lda.soll == pytest.approx(44.85) and lda.ist == pytest.approx(44.90) and lda.toleranz == 0.1 and lda.ok is True
+    forest = _zeile(tabelle, B_LORO, "forest")
+    assert forest.differenz == pytest.approx(2.15) and forest.ok is False
+
+
+def test_fehlende_datei_ist_nicht_ok_und_kein_absturz(tmp_path):
+    tabelle = abgleich(tmp_path / "neu", tmp_path / "alt")
+    assert len(tabelle) == 27
+    assert tabelle.ist.isna().all()
+    geprueft = tabelle[tabelle.ok != abgabe_abgleich.GEWOLLT]
+    assert (geprueft.ok == False).all()  # noqa: E712
+
+
+def test_cnn_toleranz_und_stufe_c_neues_team_nicht_geprueft(tmp_path):
+    tabelle = abgleich(tmp_path / "neu", tmp_path / "alt")
+    assert set(tabelle[tabelle.modell == "cnn"].toleranz) == {1.5}
+    assert set(tabelle[tabelle.modell != "cnn"].toleranz) == {0.1}
+    neues_team = tabelle[tabelle.groesse == "Stufe C neues Team"]
+    assert len(neues_team) == 3 and (neues_team.ok == abgabe_abgleich.GEWOLLT).all()
+
+
+def test_stufe_a_und_c_mittelwerte(tmp_path):
+    alt, neu = tmp_path / "alt", tmp_path / "neu"
+    alt.mkdir(), neu.mkdir()
+    duelle = pd.DataFrame({"model": ["lda"] * 3, "accuracy": [0.5, 0.7, math.nan], "status": ["ok", "ok", "zu wenige gemeinsame Rennen"]})
+    duelle.to_csv(alt / "stage_a_loro.csv", index=False)
+    duelle.assign(accuracy=[0.5, 0.7, math.nan]).to_parquet(neu / "stufe_a_loro_lda.parquet")
+    c = pd.DataFrame({"share_as_driver": [0.1, 0.3], "share_as_new_team_driver": [0.2, 0.4]})
+    c.to_csv(alt / "stage_c_lda.csv", index=False)
+    c.to_parquet(neu / "stufe_c_lda.parquet")
+    tabelle = abgleich(neu, alt)
+    assert _zeile(tabelle, "Stufe A LORO, Mittel der Duelle", "lda").soll == pytest.approx(60.0)
+    assert _zeile(tabelle, "Stufe A LORO, Mittel der Duelle", "lda").ok is True
+    assert _zeile(tabelle, "Stufe C als er selbst", "lda").ist == pytest.approx(20.0)
+    assert _zeile(tabelle, "Stufe C neues Team", "lda").ist == pytest.approx(30.0)
+
+
+def test_exit_code(tmp_path, capsys):
+    assert abgabe_abgleich.main(tmp_path / "neu", tmp_path / "alt") == 1
+    assert "Stufe B LORO Fahrer" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(not (ALT / "stage_b_loro_lda.csv").exists(), reason="alte Ergebnisse fehlen")
+def test_soll_entspricht_der_prueftabelle_der_spec(tmp_path):
+    spec = {
+        ("Stufe A LORO, Mittel der Duelle", "lda"): 62.4, ("Stufe A LORO, Mittel der Duelle", "forest"): 67.6, ("Stufe A LORO, Mittel der Duelle", "cnn"): 90.4,
+        ("Stufe A Rennhälfte, Mittel der Duelle", "lda"): 87.4, ("Stufe A Rennhälfte, Mittel der Duelle", "forest"): 90.8, ("Stufe A Rennhälfte, Mittel der Duelle", "cnn"): 87.7,
+        ("Stufe B LORO Fahrer", "lda"): 44.9, ("Stufe B LORO Team", "lda"): 59.4, ("Stufe B LORO Top-3", "lda"): 72.1,
+        ("Stufe B LORO Fahrer", "forest"): 45.7, ("Stufe B LORO Team", "forest"): 63.8, ("Stufe B LORO Top-3", "forest"): 70.9,
+        ("Stufe B LORO Fahrer", "cnn"): 89.3, ("Stufe B LORO Team", "cnn"): 95.6, ("Stufe B LORO Top-3", "cnn"): 98.4,
+        ("Stufe B Saison-Split", "lda"): 34.7, ("Stufe B Saison-Split", "forest"): 33.2, ("Stufe B Saison-Split", "cnn"): 60.0,
+        ("Stufe B LORO teamrelativ", "lda"): 17.1, ("Stufe B LORO teamrelativ", "forest"): 25.4, ("Stufe B LORO teamrelativ", "cnn"): 84.1,
+        ("Stufe C als er selbst", "lda"): 15.0, ("Stufe C neues Team", "lda"): 21.0,
+        ("Stufe C als er selbst", "forest"): 7.0, ("Stufe C neues Team", "forest"): 29.8,
+        ("Stufe C als er selbst", "cnn"): 13.6, ("Stufe C neues Team", "cnn"): 35.8,
+    }
+    tabelle = abgleich(tmp_path / "neu")
+    assert len(tabelle) == len(spec)
+    for (groesse, modell), wert in spec.items():
+        assert round(_zeile(tabelle, groesse, modell).soll, 1) == wert, (groesse, modell)
