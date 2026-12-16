@@ -1756,12 +1756,41 @@ def test_urteil_gegentexte(nb):
     assert "vor allem das Auto" not in teils["satz"].replace("„vor allem das Auto“", "")
     kein_auto = _urteil(nb, team=0.41, relativ=0.39, selbst=0.38, kollege=0.01)
     assert kein_auto["antwort"] == "vor allem der Fahrer"
-    kein_fahrer = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.5, stufe_a=0.5)
+    kein_fahrer = _urteil(nb, fahrer=0.12, im_team=0.5, team=0.5, stufe_a=0.5, relativ=0.0, selbst=0.0)       # Fahrer 0/3, Auto 4/4
     assert kein_fahrer["antwort"] == "vor allem das Auto, der Fahrer ist kaum erkennbar"
-    eingeschraenkt = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.5)       # Stufe A trifft noch
+    eingeschraenkt = _urteil(nb, fahrer=0.12, im_team=0.5, team=0.5, relativ=0.0, selbst=0.0)       # Fahrer 1/3 (Stufe A trifft noch), Auto 4/4
     assert eingeschraenkt["antwort"] == "vor allem das Auto, der Fahrer ist nur eingeschränkt erkennbar"
     nichts = _urteil(nb, fahrer=0.06, im_team=0.5, team=0.07, relativ=0.06, selbst=0.06, kollege=0.01)
     assert nichts["antwort"] == "keine klare Antwort"
+
+
+def _belege_kuenstlich(fahrer_gilt, auto_gilt):
+    belege = [{"name": f"f{i}", "gruppe": "fahrer", "regel": "", "je_modell": {}, "gilt": g} for i, g in enumerate(fahrer_gilt)]
+    return belege + [{"name": f"a{i}", "gruppe": "auto", "regel": "", "je_modell": {}, "gilt": g} for i, g in enumerate(auto_gilt)]
+
+
+def test_vor_allem_das_auto_in_jeder_variante_nur_mit_genug_auto_belegen(nb):
+    # Ein einziger geltender Auto-Beleg von vier trägt „vor allem das Auto“ nicht, auch wenn der Fahrer eingeschränkt erkennbar ist
+    schwach = nb["fazit_urteil"](_belege_kuenstlich([True, True, False], [True, False, False, False]))
+    assert "vor allem das Auto" not in schwach["antwort"] and "teilweise" in schwach["antwort"]
+    kein_fahrer_schwach = nb["fazit_urteil"](_belege_kuenstlich([False, False, False], [True, False, False, False]))
+    assert "vor allem das Auto" not in kein_fahrer_schwach["antwort"]
+    stark = nb["fazit_urteil"](_belege_kuenstlich([True, True, False], [True, True, True, False]))
+    assert stark["antwort"] == "vor allem das Auto, der Fahrer ist nur eingeschränkt erkennbar"
+    stark_ohne_fahrer = nb["fazit_urteil"](_belege_kuenstlich([False, False, False], [True, True, True, False]))
+    assert stark_ohne_fahrer["antwort"] == "vor allem das Auto, der Fahrer ist kaum erkennbar"
+
+
+def test_kapitel_9_texte_nennen_keine_festen_parameterwerte():
+    import re
+    zellen = _zellen()
+    kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 9.")][0]
+    markdown = "\n".join(z.source for z in zellen[kopf:] if z.cell_type == "markdown")
+    code = "\n".join(z.source for z in zellen[kopf:] if z.cell_type == "code" and "funktionen" not in z.metadata.get("tags", []))
+    # Schwellen, Merkmalszahl, Baumzahl, Modellzahl und Belegzahl kommen aus dem Code, nicht fest aus der Prosa
+    for fest in ("10 Punkte", "Dreifache", "1,5-Fache", "1605", "300 Bäume", "sieben Belege", "drei für den Fahrer"):
+        assert fest not in markdown, fest
+    assert "jedes der drei Modelle" not in code and "len(loro_9)" in code
 
 
 def test_kapitel_9_im_notebook():
