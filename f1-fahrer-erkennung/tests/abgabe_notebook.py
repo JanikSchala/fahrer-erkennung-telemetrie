@@ -7,7 +7,8 @@ import nbformat
 NOTEBOOK = Path(__file__).resolve().parent.parent / "notebooks" / "ML_proF1_Schala_Janik.ipynb"
 # Alle Variablen, die das Notebook liest oder setzt; sie werden nach dem Laden auf den alten Stand zurückgesetzt.
 _VARIABLEN = ("ABGABE_PROBELAUF", "ABGABE_NEU_RECHNEN", "ABGABE_PROJEKTORDNER", "ABGABE_ERGEBNISORDNER",
-              "ABGABE_EXTRAKTION", "OMP_NUM_THREADS")
+              "ABGABE_EXTRAKTION", "OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS",
+              "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")
 
 
 def funktionen_laden(umgebung: dict[str, str] | None = None) -> dict:

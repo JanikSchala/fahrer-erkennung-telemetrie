@@ -23,7 +23,7 @@ Gesteuert wird es über Umgebungsvariablen:
 | Variable | Wirkung |
 |---|---|
 | `ABGABE_PROBELAUF=1` | kurzer Probelauf (jede 5. Runde, kleine Gitter, eine CNN-Epoche, wenige Wechsel); schreibt nach `results/abgabe_probelauf/`, nie nach `results/abgabe/` |
-| `ABGABE_ERGEBNISORDNER=<pfad>` | anderer Ergebnisordner (Zwischenergebnisse als `*.parquet`, Abbildungen als PNG in `<ordner>/figures/`) |
+| `ABGABE_ERGEBNISORDNER=<pfad>` | anderer Ergebnisordner (Zwischenergebnisse als `*.parquet`) |
 | `ABGABE_NEU_RECHNEN=1` | Zwischenergebnisse ignorieren und alles neu rechnen |
 | `ABGABE_EXTRAKTION=1` | fehlende Rennen aus FastF1 nachladen (Netz und F1-Konto nötig); ohne Schalter werden die Dateien in `data/features/` gelesen |
 | `ABGABE_PROJEKTORDNER=<pfad>` | Projektordner, falls das Notebook nicht in `notebooks/` liegt |
@@ -38,7 +38,8 @@ ABGABE_PROBELAUF=1 .venv/bin/jupyter nbconvert --to notebook --execute --Execute
 Voller Lauf auf dem Server (aus dem Projektordner, in `tmux`, Einzelheiten in [server.md](server.md)):
 
 ```bash
-jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=-1 --inplace notebooks/ML_proF1_Schala_Janik.ipynb
+jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=-1 \
+  --output-dir ~/f1/lauf_out --output lauf_server.ipynb notebooks/ML_proF1_Schala_Janik.ipynb
 ```
 
 Der Lauf ist fortsetzbar: Fertige Zwischenergebnisse in `results/abgabe/` werden gelesen, ein Abbruch kostet nur den laufenden Schritt. Ohne CUDA läuft das CNN ohne Änderung auf der CPU (dann deutlich langsamer).

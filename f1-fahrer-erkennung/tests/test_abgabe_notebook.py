@@ -80,6 +80,53 @@ def test_einstellungen_und_umgebung_wird_zurueckgesetzt(tmp_path):
     assert os.environ.get("OMP_NUM_THREADS") == vorher
 
 
+def test_alle_blas_threadgrenzen_werden_gesetzt(monkeypatch):
+    """loky setzt nicht gesetzte Namen im Worker auf Kerne // Prozesse: deshalb müssen alle gängigen Namen auf 2 stehen,
+    auch wenn sie vorher anders standen."""
+    import os
+    namen = ("OMP_NUM_THREADS", "OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS", "NUMEXPR_NUM_THREADS")
+    for n in namen:
+        monkeypatch.setenv(n, "17")          # monkeypatch stellt am Ende den alten Stand wieder her
+    zelle1 = [z for z in nbformat.read(NOTEBOOK, as_version=4).cells if z.get("id") == "a9a0e8ed"][0].source
+    exec(compile(zelle1, "<zelle 1>", "exec"), {"__name__": "x"})
+    assert {n: os.environ[n] for n in namen} == {n: "2" for n in namen}
+
+
+def test_saliency_zelle_beendet_vorher_die_loky_worker():
+    """Die Saliency trainiert im Kernel; leerlaufende Worker aus 8.5 dürfen dann keine GPU-Kontexte mehr halten."""
+    zellen = [z.source for z in nbformat.read(NOTEBOOK, as_version=4).cells if z.cell_type == "code" and "saliency_rechnen(runden_b" in z.source]
+    assert len(zellen) == 1
+    quelle = zellen[0]
+    assert "get_reusable_executor().shutdown(wait=True)" in quelle
+    assert quelle.index("shutdown(wait=True)") < quelle.index("saliency_rechnen(runden_b")
+
+
+def test_abbildung_zeigt_nur_und_exportiert_nichts(monkeypatch, tmp_path):
+    """Kein PNG-Export, kein figures-Ordner, kein kaleido nötig: write_image darf nie aufgerufen werden."""
+    import plotly.graph_objects as go
+    import plotly.io as pio
+    aufrufe = []
+    monkeypatch.setattr(go.Figure, "write_image", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("Kaleido benötigt Chrome")))
+    monkeypatch.setattr(go.Figure, "show", lambda self, *a, **k: aufrufe.append(k))
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    abbildung = go.Figure(go.Scatter(x=[1, 2], y=[1, 2]))
+    nb["abbildung_zeigen"](abbildung, "1.1", "Ein Titel")          # darf nicht werfen
+    assert aufrufe == [{}] and abbildung.layout.title.text == "Abbildung 1.1: Ein Titel"
+    assert not (tmp_path / "figures").exists()
+    vorher = pio.renderers.default
+    try:
+        nb["stil_einrichten"]()
+        assert pio.renderers.default == "plotly_mimetype"          # bleibt ohne Chrome in der .ipynb
+    finally:
+        pio.renderers.default = vorher
+
+
+def test_notebook_enthaelt_keinen_png_export():
+    quelle = "\n".join(z.source for z in nbformat.read(NOTEBOOK, as_version=4).cells)
+    for text in ("write_image", "kaleido", "ABGABE_PNG", "PNG_AN", "/ \"figures\""):
+        assert text not in quelle, text
+
+
 def test_zwischenspeichern_legt_ordner_erst_beim_schreiben_an(tmp_path):
     ziel = tmp_path / "neu"
     nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(ziel)})
@@ -1113,6 +1160,21 @@ def test_cnn_in_stufe_a_laeuft_auf_der_cpu_im_probelauf():
     assert set(tabelle["model"]) == {"cnn"} and len(tabelle) == 2 and tabelle["status"].eq("ok").all()
 
 
+@pytest.mark.filterwarnings("ignore:A worker stopped while some jobs:UserWarning")      # loky beendet seine Worker nach dem Test
+def test_cnn_in_stufe_a_mit_mehreren_prozessen(monkeypatch):
+    """Mehrprozess-Pfad des CNN: die im Notebook definierte Klasse wird per Wert in die loky-Worker gepickelt."""
+    pytest.importorskip("torch")
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    nb = funktionen_laden({"ABGABE_PROBELAUF": "1"})
+    runden = _runden_stufe_a(fahrersignal=3.0, runden_je_fahrer=40)
+    cnn = {"cnn": nb["CnnKlassifikator"](breite=1, epochen=1, geraet="cpu", stapelgroesse=16)}
+    parallel = nb["stufe_a_rechnen"](runden, cnn, "same_race_halves", nur_testen=["2022-01", "2022-02"], mindestrunden=40, prozesse=2)
+    seriell = nb["stufe_a_rechnen"](runden, cnn, "same_race_halves", nur_testen=["2022-01", "2022-02"], mindestrunden=40, prozesse=1)
+    assert len(parallel) == 4 and parallel["status"].eq("ok").all()
+    assert parallel["race_id"].tolist() == seriell["race_id"].tolist()
+    np.testing.assert_allclose(parallel["accuracy"], seriell["accuracy"], atol=1e-6)
+
+
 def test_trainingsrunden_je_duell_und_optimiererschritte(nb):
     runden = _runden_stufe_a()
     halbe = nb["trainingsrunden_je_duell"](runden, "same_race_halves")
@@ -1213,8 +1275,8 @@ def test_kapitel_5_gitteraussage_ist_belegt_und_keine_warnfilter_global():
     gitterzelle = [z.source for z in zellen if z.cell_type == "code" and "gitter_stufe_a(name, modus)" in z.source
                    and "display(pd.DataFrame(gitter_zeilen))" in z.source]
     assert len(gitterzelle) == 1 and "anzahl(GITTER[" in gitterzelle[0] and "Markdown(" in gitterzelle[0]
-    # kein globaler Warnfilter: jede Filterung steht in einem catch_warnings-Block (sonst verschwindet auch die Warnung
-    # "PNG von Abbildung ... nicht gespeichert" aus abbildung_zeigen in allen späteren Kapiteln)
+    # kein globaler Warnfilter: jede Filterung steht in einem catch_warnings-Block (sonst verschwinden auch
+    # die Warnungen in allen späteren Kapiteln)
     for zelle in zellen:
         if zelle.cell_type == "code" and re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source):
             erste = re.search(r"\b(filterwarnings|simplefilter)\(", zelle.source).start()
@@ -1434,7 +1496,8 @@ def test_kapitel_7_aussagen_aus_zahlen_statt_fest():
     assert "ändern sich dabei nicht" not in alles
     assert "senkt den Anteil" not in alles
     assert "Lieferanten 2022 bis 2025: Mercedes" not in markdown
-    assert "vermutlich etwas höher" in alles and "nach Runden gewichtet läge die Erwartung etwas höher" not in alles
+    # die unbelegte Vermutung „nach Runden gewichtet läge die Erwartung höher“ ist gestrichen (Abschluss-Review)
+    assert "vermutlich etwas höher" not in alles and "Gewichtung nach Trainingsrunden statt nach Fahrern ist nicht gerechnet" in alles
     assert "for lieferant in" in alles or "MOTORLIEFERANT.items()" in alles
 
 
@@ -1860,7 +1923,7 @@ def test_abgleich_markiert_abweichung(tmp_path):
 
 def test_fehlende_datei_ist_nicht_ok_und_kein_absturz(tmp_path):
     tabelle = abgleich(tmp_path / "neu", tmp_path / "alt")
-    assert len(tabelle) == 27
+    assert len(tabelle) == 27 + 18                      # Prüftabelle + Fallzahlen
     assert tabelle.ist.isna().all()
     geprueft = tabelle[tabelle.ok != abgabe_abgleich.GEWOLLT]
     assert (geprueft.ok == False).all()  # noqa: E712
@@ -1868,8 +1931,10 @@ def test_fehlende_datei_ist_nicht_ok_und_kein_absturz(tmp_path):
 
 def test_cnn_toleranz_und_stufe_c_neues_team_nicht_geprueft(tmp_path):
     tabelle = abgleich(tmp_path / "neu", tmp_path / "alt")
-    assert set(tabelle[tabelle.modell == "cnn"].toleranz) == {1.5}
-    assert set(tabelle[tabelle.modell != "cnn"].toleranz) == {0.1}
+    punkte = tabelle[~tabelle.groesse.str.contains("Fallzahl")]
+    assert set(punkte[punkte.modell == "cnn"].toleranz) == {1.5}
+    assert set(punkte[punkte.modell != "cnn"].toleranz) == {0.1}
+    assert set(tabelle[tabelle.groesse.str.contains("Fallzahl")].toleranz) == {0.0}
     neues_team = tabelle[tabelle.groesse == "Stufe C neues Team"]
     assert len(neues_team) == 3 and (neues_team.ok == abgabe_abgleich.GEWOLLT).all()
 
@@ -1910,6 +1975,63 @@ def test_soll_entspricht_der_prueftabelle_der_spec(tmp_path):
         ("Stufe C als er selbst", "cnn"): 13.6, ("Stufe C neues Team", "cnn"): 35.8,
     }
     tabelle = abgleich(tmp_path / "neu")
-    assert len(tabelle) == len(spec)
+    assert len(tabelle) == len(spec) + 18
     for (groesse, modell), wert in spec.items():
         assert round(_zeile(tabelle, groesse, modell).soll, 1) == wert, (groesse, modell)
+
+
+@pytest.mark.skipif(not (ALT / "stage_b_loro_lda.csv").exists(), reason="alte Ergebnisse fehlen")
+def test_fallzahlen_soll_entspricht_den_alten_csv(tmp_path):
+    tabelle = abgleich(tmp_path / "neu")
+    for m in ("lda", "forest", "cnn"):
+        assert _zeile(tabelle, "Stufe A LORO Fallzahl gerechnete Duelle", m).soll == 643
+        assert _zeile(tabelle, "Stufe A LORO Fallzahl übersprungene Duelle", m).soll == 7
+        assert _zeile(tabelle, "Stufe A Rennhälfte Fallzahl gerechnete Duelle", m).soll == 650
+        assert _zeile(tabelle, "Stufe C Fallzahl Wechsel", m).soll == 9
+        assert _zeile(tabelle, "Stufe B LORO Fallzahl Klassen", m).soll == 23
+        assert _zeile(tabelle, "Stufe B LORO Fallzahl übersprungene Fahrer", m).soll == 0
+
+
+def _fallzahl_ordner(tmp_path, duelle_ok=3, uebersprungen=1, wechsel=2, klassen=23, uebersprungene_fahrer=0, zeilen_b=1):
+    """Alte und neue Ordner mit je gleichen Dateien für lda; Parameter gelten für den neuen Ordner."""
+    alt, neu = tmp_path / "alt", tmp_path / "neu"
+    alt.mkdir(), neu.mkdir()
+
+    def duelle(ok, uebersprungen):
+        return pd.DataFrame({"model": "lda", "accuracy": [0.5] * ok + [math.nan] * uebersprungen,
+                             "status": ["ok"] * ok + ["zu wenige gemeinsame Rennen"] * uebersprungen})
+
+    duelle(3, 1).to_csv(alt / "stage_a_loro.csv", index=False)
+    duelle(3, 0).to_csv(alt / "stage_a_same_race_halves.csv", index=False)
+    duelle(duelle_ok, uebersprungen).to_parquet(neu / "stufe_a_loro_lda.parquet")
+    duelle(3, 0).to_parquet(neu / "stufe_a_same_race_halves_lda.parquet")
+    pd.DataFrame({"share_as_driver": [0.1, 0.3], "share_as_new_team_driver": [0.2, 0.4]}).to_csv(alt / "stage_c_lda.csv", index=False)
+    pd.DataFrame({"share_as_driver": [0.1, 0.3] * (wechsel // 2), "share_as_new_team_driver": [0.2, 0.4] * (wechsel // 2)}).to_parquet(neu / "stufe_c_lda.parquet")
+    b = lambda n, k, u: pd.DataFrame([{"model": "lda", "accuracy": 0.4, "team_accuracy": 0.5, "top3": 0.7, "n_classes": n, "n_skipped": u}] * k)
+    b(23, 1, 0).to_csv(alt / "stage_b_loro_lda.csv", index=False)
+    b(klassen, zeilen_b, uebersprungene_fahrer).to_parquet(neu / "stufe_b_loro_lda.parquet")
+    return abgleich(neu, alt)
+
+
+def test_fallzahlen_stimmen_dann_ok(tmp_path):
+    tabelle = _fallzahl_ordner(tmp_path)
+    zeilen = tabelle[tabelle.groesse.str.contains("Fallzahl") & (tabelle.modell == "lda")]
+    assert len(zeilen) == 6 and (zeilen.ok == True).all()          # noqa: E712
+
+
+@pytest.mark.parametrize("aenderung, groesse", [
+    ({"duelle_ok": 2}, "Stufe A LORO Fallzahl gerechnete Duelle"),
+    ({"uebersprungen": 2}, "Stufe A LORO Fallzahl übersprungene Duelle"),
+    ({"wechsel": 4}, "Stufe C Fallzahl Wechsel"),
+    ({"klassen": 22}, "Stufe B LORO Fallzahl Klassen"),
+    ({"uebersprungene_fahrer": 1}, "Stufe B LORO Fallzahl übersprungene Fahrer"),
+])
+def test_abweichende_fallzahl_ist_nicht_ok(tmp_path, aenderung, groesse):
+    assert _zeile(_fallzahl_ordner(tmp_path, **aenderung), groesse, "lda").ok is False
+
+
+def test_stufe_b_datei_mit_mehreren_zeilen_ist_nicht_ok(tmp_path):
+    tabelle = _fallzahl_ordner(tmp_path, zeilen_b=2)
+    for groesse in (B_LORO, "Stufe B LORO Team", "Stufe B LORO Top-3", "Stufe B LORO Fallzahl Klassen"):
+        zeile = _zeile(tabelle, groesse, "lda")
+        assert math.isnan(zeile.ist) and zeile.ok is False, groesse
