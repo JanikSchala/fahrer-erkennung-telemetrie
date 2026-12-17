@@ -1670,7 +1670,7 @@ def test_kapitel_8_formulierungen_aus_zahlen_statt_fest():
     zellen = _zellen()
     kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 8.")][0]
     kapitel = "\n".join(z.source for z in zellen[kopf:])
-    assert "stärksten zum Fahrer-Forest" in kapitel and "größte Verhältnis" in kapitel
+    assert "Verhältnis der Wichtigkeit ist bei" in kapitel and "am größten" in kapitel
     assert "relativ am wenigsten vom Auto" not in kapitel
     assert "am ehesten Fahrer" not in kapitel and "Die Bremse ist am ehesten" not in kapitel
     assert "was das Netz nutzt" in kapitel          # Abfall misst nicht nur das, was das Netz nutzt
@@ -1701,11 +1701,11 @@ def _zwischenfazit_8(nb, verlust_glaetten, saliency_verteilt, alle_unter_1, eins
 
 def test_zwischenfazit_8_richtung_und_bedingungen_folgen_den_zahlen(nb):
     steigt = _zwischenfazit_8(nb, verlust_glaetten=-0.03, saliency_verteilt=False, alle_unter_1=False)
-    assert "fällt sie beim Glätten" not in steigt and "liegt sie beim Glätten" in steigt
+    assert "fällt die Erkennung beim Glätten" not in steigt and "geglättet bei" in steigt
     assert "konzentriert sich auf einzelne Teile" in steigt and "verteilt sich über die Runde" not in steigt
     assert "Nicht alle Merkmale" in steigt and "passt zu einem starken Anteil des Autos" not in steigt
     faellt = _zwischenfazit_8(nb, verlust_glaetten=0.2, saliency_verteilt=True, alle_unter_1=True)
-    assert "fällt sie beim Glätten" in faellt and "verteilt sich über die Runde" in faellt
+    assert "fällt die Erkennung beim Glätten" in faellt and "verteilt sich über die Runde" in faellt
     assert "passt zu einem starken Anteil des Autos, gemessen wird er so nicht" in faellt
     assert "ist Auto" not in faellt and "ist Auto" not in steigt
 
