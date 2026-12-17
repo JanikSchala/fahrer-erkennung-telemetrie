@@ -1670,7 +1670,8 @@ def test_kapitel_8_formulierungen_aus_zahlen_statt_fest():
     zellen = _zellen()
     kopf = [i for i, z in enumerate(zellen) if z.cell_type == "markdown" and z.source.startswith("## 8.")][0]
     kapitel = "\n".join(z.source for z in zellen[kopf:])
-    assert "relativ am wenigsten vom Auto" in kapitel and "größte Verhältnis" in kapitel
+    assert "am stärksten zum Fahrer-Forest" in kapitel and "größte Verhältnis" in kapitel
+    assert "relativ am wenigsten vom Auto" not in kapitel
     assert "am ehesten Fahrer" not in kapitel and "Die Bremse ist am ehesten" not in kapitel
     assert "was das Netz nutzt" in kapitel          # Abfall misst nicht nur das, was das Netz nutzt
     assert "Vermutung" in kapitel
@@ -2035,3 +2036,72 @@ def test_stufe_b_datei_mit_mehreren_zeilen_ist_nicht_ok(tmp_path):
     for groesse in (B_LORO, "Stufe B LORO Team", "Stufe B LORO Top-3", "Stufe B LORO Fallzahl Klassen"):
         zeile = _zeile(tabelle, groesse, "lda")
         assert math.isnan(zeile.ist) and zeile.ok is False, groesse
+
+
+# --- Abschlussprüfung des Textes gegen die Ausgaben des vollen Laufs ---
+
+def test_herkunft_gelesen_oder_gerechnet_bestimmt_den_zeithinweis(tmp_path):
+    nb = funktionen_laden({"ABGABE_ERGEBNISORDNER": str(tmp_path)})
+    rechnen = lambda: pd.DataFrame({"a": [1]})
+    nb["zwischenspeichern"]("tuning_x", rechnen)
+    assert nb["ZWISCHENSPEICHER_HERKUNFT"]["tuning_x"] == "gerechnet"
+    assert nb["rechenhinweis"](12.0, "tuning_x") == "Rechenzeit 12 s" and not nb["aus_zwischenspeicher"]("tuning_x")
+    assert "Das CNN läuft ohne GPU auf der CPU" in nb["cnn_ort_satz"](1, "tuning_x")
+    nb["zwischenspeichern"]("tuning_x", rechnen)
+    assert nb["ZWISCHENSPEICHER_HERKUNFT"]["tuning_x"] == "gelesen" and nb["aus_zwischenspeicher"]("tuning_x")
+    hinweis = nb["rechenhinweis"](0.0, "tuning_x")
+    assert hinweis == nb["HINWEIS_GELESEN"] and "Rechenzeit" not in hinweis and "0 s" not in hinweis
+    assert nb["cnn_ort_satz"](1, "tuning_x") == ""                 # ein gelesenes Ergebnis sagt nichts über den Rechenort
+    assert not nb["aus_zwischenspeicher"]("gibt_es_nicht")        # ohne benutzten Zwischenspeicher steht die Zeit
+
+
+def test_notebook_behauptet_keine_rechenzeit_aus_dem_zwischenspeicher():
+    quelle = "\n".join(z.source for z in _zellen() if z.cell_type == "code")
+    assert "nur die Lesezeit" not in quelle and "PNG nicht gespeichert" not in quelle
+    assert "Das alte Projekt" not in "\n".join(z.source for z in _zellen()) and "Tuning-Skript des Projekts" not in quelle
+
+
+def test_teamrelativ_heisst_nicht_fahrer_ohne_auto():
+    alles = "\n".join(z.source for z in _zellen())
+    for verneint in ("kein „Fahrer ohne Auto“", "nicht „Fahrer ohne Auto“"):
+        alles = alles.replace(verneint, "")                 # nur verneint darf die Wendung noch vorkommen
+    for text in ("Fahrer ohne Auto", "das Auto also herausgerechnet", "Das Auto ist herausgerechnet", "das Auto herausgerechnet"):
+        assert text not in alles, text
+    assert "kein „Fahrer ohne Auto“" in "\n".join(z.source for z in _zellen())
+
+
+def test_neues_team_faellt_vergleicht_mit_dem_alten_team_wenn_bekannt():
+    funktionen = funktionen_laden()
+    ergebnis_b, wert_a, mittel_c = _tabellen_9(selbst=0.10)
+    alt = pd.Series({"lda": 0.15, "forest": 0.15, "cnn": 0.15})            # Abfall nur 5 Punkte gegenüber dem alten Team
+    mit_alt = {b["name"]: b for b in funktionen["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9, alt_c=alt)}["Im neuen Team fällt"]
+    assert mit_alt["gilt"] is False and "im alten Team (7.5)" in mit_alt["je_modell"]["lda"][1] and "alten Team" in mit_alt["regel"]
+    ohne = {b["name"]: b for b in funktionen["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9)}["Im neuen Team fällt"]
+    assert ohne["gilt"] is True and "unter allen Fahrern (Kapitel 6)" in ohne["je_modell"]["lda"][1] and "Kapitel 6" in ohne["regel"]
+    assert "gewohnten Auto" not in ohne["je_modell"]["lda"][1]
+
+
+def test_neuer_teamkollege_vorn_braucht_den_abstand_der_festlegung():
+    knapp = _belege_9(selbst=0.10, kollege=0.15)["Neuer Teamkollege vorn"]
+    deutlich = _belege_9(selbst=0.10, kollege=0.25)["Neuer Teamkollege vorn"]
+    assert knapp["gilt"] is False and deutlich["gilt"] is True
+    assert "10 Punkte" in deutlich["regel"]
+
+
+def test_uebersicht_nennt_das_zufallsniveau_fuer_den_neuen_teamkollegen(nb):
+    ergebnis_b, wert_a, mittel_c = _tabellen_9()
+    ohne = nb["uebersicht_bauen"](ergebnis_b, wert_a, mittel_c, _MODELLE_9)
+    mit = nb["uebersicht_bauen"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, zufall_kollege=0.033)
+    zeile = lambda tabelle: tabelle[tabelle["Maß"] == "als neuer Teamkollege"].iloc[0]
+    assert pd.isna(zeile(ohne)["Zufall"]) and zeile(mit)["Zufall"] == pytest.approx(0.033)
+
+
+def test_erwartung_neues_team_zaehlt_teamkollegen_je_rennen(nb):
+    from collections import namedtuple
+    runden = pd.DataFrame({"driver": ["A", "A", "B", "B", "C", "A"], "team": ["T", "T", "T", "T", "T", "Alt"],
+                           "race_id": ["r1", "r2", "r1", "r2", "r2", "r0"]})
+    wechsel = namedtuple("W", "driver new_team first_new_race chance")("A", "T", "r1", 0.1)
+    erwartung = nb["erwartung_neues_team"](wechsel, runden, [])
+    assert erwartung["Teamkollege"] == pytest.approx(0.1 * 1.5)           # r1: B; r2: B und C
+    assert erwartung["anderes Rennen"] == pytest.approx(0.1 * 0.5)        # C war nur in r2 Teamkollege
+    assert nb["erwartung_neues_team"](wechsel, runden, ["r2"])["Teamkollege"] == pytest.approx(0.1)      # Tuning-Rennen zählen nicht
