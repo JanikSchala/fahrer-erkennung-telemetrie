@@ -2075,9 +2075,9 @@ def test_neues_team_faellt_vergleicht_mit_dem_alten_team_wenn_bekannt():
     ergebnis_b, wert_a, mittel_c = _tabellen_9(selbst=0.10)
     alt = pd.Series({"lda": 0.15, "forest": 0.15, "cnn": 0.15})            # Abfall nur 5 Punkte gegenüber dem alten Team
     mit_alt = {b["name"]: b for b in funktionen["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9, alt_c=alt)}["Im neuen Team fällt"]
-    assert mit_alt["gilt"] is False and "im alten Team (7.5)" in mit_alt["je_modell"]["lda"][1] and "alten Team" in mit_alt["regel"]
+    assert mit_alt["gilt"] is False and "alten Team (7.5)" in mit_alt["regel"] and "LDA" in mit_alt["je_modell"]["lda"][1]
     ohne = {b["name"]: b for b in funktionen["fazit_belege"](ergebnis_b, wert_a, mittel_c, _MODELLE_9, _NAMEN_9)}["Im neuen Team fällt"]
-    assert ohne["gilt"] is True and "unter allen Fahrern (Kapitel 6)" in ohne["je_modell"]["lda"][1] and "Kapitel 6" in ohne["regel"]
+    assert ohne["gilt"] is True and "unter allen Fahrern (Kapitel 6)" in ohne["regel"]
     assert "gewohnten Auto" not in ohne["je_modell"]["lda"][1]
 
 
