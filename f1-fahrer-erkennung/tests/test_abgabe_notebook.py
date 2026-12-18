@@ -102,7 +102,7 @@ def test_saliency_zelle_beendet_vorher_die_loky_worker():
 
 
 def test_abbildung_zeigt_nur_und_exportiert_nichts(monkeypatch, tmp_path):
-    """Kein PNG-Export, kein figures-Ordner, kein kaleido nötig: write_image darf nie aufgerufen werden."""
+    """Kein Dateiexport, kein figures-Ordner; ohne Chrome bleibt es beim interaktiven Renderer."""
     import plotly.graph_objects as go
     import plotly.io as pio
     aufrufe = []
@@ -113,17 +113,37 @@ def test_abbildung_zeigt_nur_und_exportiert_nichts(monkeypatch, tmp_path):
     nb["abbildung_zeigen"](abbildung, "1.1", "Ein Titel")          # darf nicht werfen
     assert aufrufe == [{}] and abbildung.layout.title.text == "Abbildung 1.1: Ein Titel"
     assert not (tmp_path / "figures").exists()
+
+
+def test_stil_einrichten_png_renderer_mit_rueckfall(monkeypatch):
+    import plotly.graph_objects as go
+    import plotly.io as pio
+    nb = funktionen_laden()
     vorher = pio.renderers.default
     try:
+        monkeypatch.setattr(pio, "to_image", lambda *a, **k: b"png")
         nb["stil_einrichten"]()
-        assert pio.renderers.default == "plotly_mimetype"          # bleibt ohne Chrome in der .ipynb
+        assert pio.renderers.default == "plotly_mimetype+png"
+        monkeypatch.setattr(pio, "to_image", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("kein Chrome")))
+        nb["stil_einrichten"]()
+        assert pio.renderers.default == "plotly_mimetype"          # kein Absturz ohne Chrome
+        # show mit defektem png-renderer: zweiter versuch mit plotly_mimetype
+        aufrufe = []
+
+        def show(self, *a, **k):
+            aufrufe.append(k)
+            if not k:
+                raise RuntimeError("png fehlgeschlagen")
+        monkeypatch.setattr(go.Figure, "show", show)
+        nb["abbildung_zeigen"](go.Figure(), "1.1", "T")
+        assert aufrufe == [{}, {"renderer": "plotly_mimetype"}]
     finally:
         pio.renderers.default = vorher
 
 
-def test_notebook_enthaelt_keinen_png_export():
+def test_notebook_enthaelt_keinen_dateiexport_und_keinen_verweis_auf_protokoll():
     quelle = "\n".join(z.source for z in nbformat.read(NOTEBOOK, as_version=4).cells)
-    for text in ("write_image", "kaleido", "ABGABE_PNG", "PNG_AN", "/ \"figures\""):
+    for text in ("write_image", "ABGABE_PNG", "PNG_AN", "/ \"figures\"", "protokoll.md", "server.md", "README"):
         assert text not in quelle, text
 
 
