@@ -35,7 +35,7 @@ ABGABE_PROBELAUF=1 .venv/bin/jupyter nbconvert --to notebook --execute --Execute
   --output-dir /tmp --output abgabe_probelauf.ipynb notebooks/ML_proF1_Schala_Janik.ipynb
 ```
 
-Voller Lauf auf dem Server (aus dem Projektordner, in `tmux`, Einzelheiten in [server.md](server.md)):
+Voller Lauf auf einem Rechner mit GPU (aus dem Projektordner, am besten in `tmux`):
 
 ```bash
 jupyter nbconvert --to notebook --execute --ExecutePreprocessor.timeout=-1 \
@@ -66,10 +66,6 @@ python -m src.extraktion --abstaende --jahre 2018 2019 2020 2021 --zielordner da
 
 `< /dev/null` verhindert, dass FastF1 im Terminal nach dem Konto fragt und hängen bleibt. FastF1 erlaubt nur eine begrenzte Zahl von Abrufen pro Stunde; der Lauf wartet dann von selbst.
 
-## Server
-
-Für die schweren Läufe (Stufe B, das 1D-CNN auf einer GPU) gibt es den KIGS-Server der OTH: Zugang, Regeln und Vorgehen in [server.md](server.md).
-
 ## Archiv: die alten Notebooks (`notebooks/alt/`)
 
 Die Notebooks 01 bis 08 liegen unverändert in `notebooks/alt/` als Referenz. Sie bestimmen den Projektordner als Elternordner des Arbeitsordners und laufen deshalb nur, wenn man sie zuvor nach `notebooks/` zurückkopiert. Sie bauen aufeinander auf:
@@ -96,7 +92,7 @@ Das dauert insgesamt wenige Minuten, weil die Notebooks die Modelle nicht selbst
 
 ## Neu rechnen
 
-Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wird auf dem Server (siehe [server.md](server.md)) mit den Skripten in `scripts/`:
+Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wird auf einem Rechner mit GPU mit den Skripten in `scripts/`:
 
 | Skript | schreibt | für Notebook |
 |---|---|---|
@@ -115,4 +111,4 @@ Die Notebooks laden die Ergebnisse der Modelle aus `results/*.csv`. Trainiert wi
 | `python -m scripts.erweiterung_daten [quali cross era_b era_c]` | `results/explore_ext_<teil>.csv` | 08 |
 | `python -m scripts.erweiterung_daten more_b --modelle logreg_l2 lda cnn` (CNN auf der GPU) | `results/explore_ext_more_b_*.csv` | 08 |
 
-Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, die CSV zurück auf den Mac holen und das Notebook neu ausführen. Höchstens 9 Prozesse auf dem Server (15 %, mit 2 BLAS-Threads je Prozess etwa 18 Kerne). Die CNN-Läufe nutzen eine GPU mit höchstens 3 Prozessen; `scripts/cnn_nachtlauf.sh <gpu>` rechnet sie alle nacheinander (server.md, Abschnitt „CNN (GPU)“).
+Fertige Ergebnisse werden nicht neu gerechnet. Um ein Ergebnis neu zu rechnen, die betreffende CSV in `results/` löschen (oder bei Tuning und Stufe A `--neu-rechnen` angeben), das Skript erneut starten, danach das Notebook neu ausführen. Die CNN-Läufe nutzen eine GPU; `scripts/cnn_nachtlauf.sh <gpu>` rechnet sie alle nacheinander.

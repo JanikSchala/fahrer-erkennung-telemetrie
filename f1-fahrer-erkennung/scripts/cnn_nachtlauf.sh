@@ -3,7 +3,7 @@
 # Aufruf im Projektordner: nohup bash scripts/cnn_nachtlauf.sh <gpu-nummer> > /dev/null 2>&1 < /dev/null &
 # Protokoll: cnn_nachtlauf.log (je Schritt Start, Ende, Ausgabe). Ohne Tuning bricht die Kette ab (ABBRUCH),
 # sonst rechnet ein Fehler in einem Schritt die übrigen Schritte trotzdem (sie hängen nur vom Tuning ab).
-# Python: $F1_PYTHON, sonst ~/f1/.venv_cnn/bin/python (Umgebung siehe server.md, Abschnitt CNN).
+# Python: $F1_PYTHON, sonst ~/f1/.venv_cnn/bin/python.
 set -u
 cd "$(dirname "$0")/.."
 GPU="${1:?GPU-Nummer fehlt, z. B. 2}"
